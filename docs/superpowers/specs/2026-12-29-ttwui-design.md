@@ -122,37 +122,44 @@ The page sends every backend request through one function. In static mode it cal
 
 ### 6.4 Tool records
 
-A tool record is one JSON object.
+A tool record is one JSON object. It describes a tool. The tool's logic is a function that the record names.
 
 ```json
 {
   "name": "fits",
   "title": "Would a model fit?",
   "params": [
-    {"name": "model", "type": "model-id", "required": true, "default": null}
+    {"name": "model", "type": "str", "format": "model-id", "required": true, "default": null,
+     "help": "A model id, alias or role"}
   ],
+  "run": {"module": "tools/fits.js", "function": "run"},
   "calls": [
-    {"method": "GET", "path": "/api/v1/models/{model}/unload_candidate"},
-    {"method": "GET", "path": "/api/v1/models/running"}
+    {"method": "GET", "base": "mgmt", "path": "/models/{model}/unload_candidate"},
+    {"method": "GET", "base": "mgmt", "path": "/models/running"}
   ],
   "effect": "read",
   "stream": "none",
   "binary": {"in": null, "out": null},
+  "returns": "fit-report",
   "needs": "model-routes",
   "backends": ["device"],
   "ttt": "ttt fits"
 }
 ```
 
-- `effect` is `read` or `control`. A `control` tool changes the device (load, unload) and needs a confirm step.
+- `run` names a module and a function with one interface: `run(params, ctx)`. It returns a result, or an async iterator when `stream` is `sse`. `ctx` holds the transport, the backend and the copied rules. The function is hand-written now. A generator may write it later.
+- `calls` is information only: the routes the tool touches. The page uses it for `needs`, for the `ttwui-serve` allowlist, and for display. It is not an execution plan.
+- `base` names a route base: `v1` (`/v1`) or `mgmt` (`/api/v1`). `path` is relative to it.
+- `params[].type` is a data type: `str`, `int`, `float`, `bool`, `bytes`, `list`, or a literal set in `choices`. `format` carries the meaning, for example `model-id`. `help`, `min` and `max` are optional.
+- `effect` is `read`, `infer` or `control`. `infer` is a model call that can cause a load (rule 4 of section 7). A `control` tool changes the device (load, unload) and needs a confirm step. The page treats an unknown value as `control`.
 - `stream` is `none` or `sse`. `binary` names a media type for audio or image input or output, or `null`.
+- `returns` is optional. It names a result shape, so that a view can choose how to draw it.
 - `needs` is `model-routes` or `system-routes`. A `system-routes` tool shows "needs server mode" in static mode.
-- One runner reads a record, builds the form from `params`, makes the calls, and draws the answer. A tool with special output (chat, audio) names a view module.
-- A later project may declare the `ttt` tools once, as restricted Python, and generate both `ttt` and these records from it. That project is research only on 2026-12-29 (session tool-language-research; it agrees with these fields). The record fields are the ones that survive any form it may choose. ttwui does not wait for that project.
+- A later project may declare the `ttt` tools once, as restricted Python, and generate both `ttt` and these records and functions from it. Its draft is `tool-edsl-spec-v0` of the tool-language research (2026-12-29, v0, nothing built, it will change). That research reviewed this section on 2026-12-29, and this shape includes its four changes. ttwui does not wait for that project.
 
 ## 7. Rules copied from `ttt`
 
-Each rule is copied with a test that names the `ttt` source function. Sources are `bin/tiinylib.py` and `bin/ttt` of the public TTt repo at commit 8bb899e (main on 2026-12-29). A later TTt change is copied on purpose, not by drift.
+Each rule is copied with a test that names the `ttt` source function. Each rule lives in its own module with one exported function. The role lists and the scrub names are data files, not code. A generator can then replace a rule module later. Sources are `bin/tiinylib.py` and `bin/ttt` of the public TTt repo at commit 8bb899e (main on 2026-12-29). A later TTt change is copied on purpose, not by drift.
 
 1. Model roles and resolution: a role (`chat`, `fast`, `ocr`, `tts`, `asr`, ...) maps to a model id (`resolve_model`, `ROLES`).
 2. `--think` and `--fast`, and their `max_tokens` defaults (1200, or 16384 with think, for `ask`).
