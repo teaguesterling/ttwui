@@ -5,11 +5,11 @@ Chromium and Firefox, each on a `file://` page and an `http://localhost` page.
 
 Set two variables, then run `python3 measure/reach.py`:
 
-- `TTWUI_REACH_DEVICE`: host or host:port, plain http.
+- `TTWUI_REACH_DEVICE`: host or host:port only, plain http (no scheme, path, user name, query or space).
 - `TTWUI_REACH_KEY`: the device key.
 
 It prints one JSON line per case: `browser`, `page`, `secure_context`,
-`crypto_subtle`, `module_script_loads`, `chat_status`, `sse_first_event`.
+`crypto_subtle`, `module_script_loads`, `module_script_error` (why it did not load, or null), `chat_status`, `sse_first_event`.
 The address and key never appear in the output, in a file, or in the page source.
 
 Run only by the person the lead names; the executor of this plan runs it against the stub only.
