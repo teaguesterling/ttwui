@@ -11,6 +11,7 @@ import mimetypes
 import os
 import re
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urljoin, urlsplit
 
@@ -21,6 +22,7 @@ UPSTREAM_TIMEOUT = 600
 CHUNK = 8192
 REDIRECTS = (301, 302, 303, 307, 308)
 MAX_HOPS = 3
+QUEUED_PATH = "/v1/chat/completions"   # the only route that is queued; reads are not
 
 
 class BadTarget(Exception):
@@ -56,6 +58,51 @@ def parse_target(value):
         if percent and not re.fullmatch(r"[A-Za-z0-9_.-]+", zone):
             raise BadTarget("bad IPv6 zone")
     return scheme, host, port
+
+
+class Ticket:
+    def __init__(self, queue, key):
+        self._queue, self._key, self._open = queue, key, True
+
+    def release(self):
+        if self._open:
+            self._open = False
+            self._queue._release(self._key)
+
+
+class DeviceQueue:
+    """Per device: one request runs and at most one waits (design 6.2, as ttt's per-device lock)."""
+
+    def __init__(self):
+        self._cond = threading.Condition()
+        self._state = {}   # key -> [running, waiting]
+
+    def enter(self, key):
+        """A Ticket once the request may run (blocks while one waits its turn), or None when full."""
+        with self._cond:
+            st = self._state.setdefault(key, [0, 0])
+            if st[0]:
+                if st[1]:
+                    return None
+                st[1] = 1
+                while st[0]:
+                    self._cond.wait()
+                st[1] = 0
+            st[0] = 1
+            return Ticket(self, key)
+
+    def counts(self, key):
+        with self._cond:
+            st = self._state.get(key, (0, 0))
+            return st[0], st[1]
+
+    def _release(self, key):
+        with self._cond:
+            st = self._state[key]
+            st[0] = 0
+            if not st[1]:
+                del self._state[key]
+            self._cond.notify_all()
 
 
 def _same_origin_location(origin, path, location):
@@ -141,7 +188,16 @@ def make_handler():
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length) if length else None
             headers = {k: self.headers[k] for k in FORWARD_HEADERS if self.headers.get(k)}
-            self._forward(scheme, host, port, upstream_path, body, headers)
+            ticket = None
+            if self.command == "POST" and upstream_path.split("?", 1)[0] == QUEUED_PATH:
+                ticket = self.server.queue.enter((scheme, host.lower(), port))
+                if ticket is None:
+                    return self._json(429, {"error": "busy"}, [("Retry-After", "1")])
+            try:
+                self._forward(scheme, host, port, upstream_path, body, headers)
+            finally:
+                if ticket:
+                    ticket.release()
 
         def _forward(self, scheme, host, port, path, body, headers):
             origin = (scheme, host.lower(), port)
@@ -204,6 +260,7 @@ class Server(ThreadingHTTPServer):
 def make_server(web_dir, host="127.0.0.1", port=0, **options):
     server = Server((host, port), make_handler())
     server.web_dir = web_dir
+    server.queue = DeviceQueue()
     return server
 
 
