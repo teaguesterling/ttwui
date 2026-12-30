@@ -88,17 +88,21 @@ async ([device, key, limits]) => {
       const host = new URL(base).hostname;
       const secrets = [key, key.trim(), device, host, host.replace(/^\\[|\\]$/g, '')]
         .filter((x) => x).sort((a, b) => b.length - a.length);
-      // Plain text first (JSON escapes, %XX, control characters), so an encoded or split secret matches.
-      let text = await r.text();
+      // Remove the secrets as written, then the plain text of the escapes (JSON, %XX, control characters),
+      // then remove them again: a key that looks encoded still matches, and an encoded or split one does too.
+      const redact = (t) => {
+        for (const x of secrets) t = t.replace(new RegExp(x.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&'), 'gi'), '<redacted>');
+        return t;
+      };
+      let text = redact(await r.text());
       for (let i = 0; i < 3; i++) {
         const before = text;
-        text = text.replace(/\\\\u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)))
-          .replace(/\\\\([\\/nrtbf])/g, (m, c) => (c === '/' ? '/' : ''))
+        text = text.replace(/\\\\+u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)))
+          .replace(/\\\\+([\\/nrtbf])/g, (m, c) => (c === '/' ? '/' : ''))
           .replace(/%([0-9a-fA-F]{2})/g, (m, h) => (parseInt(h, 16) < 128 ? String.fromCharCode(parseInt(h, 16)) : m));
         if (text === before) break;
       }
-      text = text.replace(/[\x00-\x1f]+/g, '');
-      for (const x of secrets) text = text.replace(new RegExp(x.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&'), 'gi'), '<redacted>');
+      text = redact(text.replace(/[\x00-\x1f]+/g, ''));
       out.chat_error = text.slice(0, 400);
       return out;
     }
@@ -186,12 +190,17 @@ def _decode(text: str) -> str:
     dropped, so an encoded or split secret can be matched. Same steps as the page."""
     for _ in range(3):
         before = text
-        text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), text)
-        text = re.sub(r"\\([/nrtbf])", lambda m: "/" if m[1] == "/" else "", text)
+        text = re.sub(r"\\+u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), text)
+        text = re.sub(r"\\+([/nrtbf])", lambda m: "/" if m[1] == "/" else "", text)
         text = re.sub(r"%([0-9a-fA-F]{2})", lambda m: chr(int(m[1], 16)) if int(m[1], 16) < 128 else m[0], text)
         if text == before:
             break
     return re.sub(r"[\x00-\x1f]+", "", text)
+
+
+def _scrub(text: str, *secrets) -> str:
+    """Clean the raw text, decode it, clean it again: a key that looks encoded still matches."""
+    return _clean(_decode(_clean(text, *secrets)), *secrets)
 
 
 def _clean(text: str, *secrets) -> str:
@@ -232,7 +241,7 @@ def _measure(playwright, device: str, key: str, workdir: str, limits=(FIRST_EVEN
                         why = seen[0] if seen else "no console error; the flag was not set within 2 s"
                         res["module_script_error"] = _clean(why, *_secrets(device, key, workdir))[:300]
                     if res.get("chat_error"):
-                        res["chat_error"] = _clean(_decode(res["chat_error"]), *_secrets(device, key, workdir))[:400]
+                        res["chat_error"] = _scrub(res["chat_error"], *_secrets(device, key, workdir))[:400]
                     res.update(browser=name, page=page_name)
                     results.append(summarize(res))
                     ctx.close()

@@ -43,6 +43,7 @@ class StubDevice:
         self.running = list(RUNNING)   # test aid: what /models/running reports
         self.chat_models = []          # test aid: the model of each chat POST (never the key)
         self.model_entries = None      # test aid: the /v1/models data (dicts); None: every model, bare id
+        self.key = KEY                 # test aid: the key the stub accepts
         self.models_fail = False       # test aid: /v1/models answers 500
         self.chat_error_body = None    # test aid: a chat POST answers 400 with this text
         self.hang_running = False      # test aid: /models/running blocks until release_slow()
@@ -130,9 +131,9 @@ class StubDevice:
                 if path == "/api/v1/statistics/week_usage":
                     return self._send(200, {"2026-01-01": {TURBO: {
                         "request_count": 3, "prompt_tokens": 30, "completion_tokens": 60}}})
-                if _is_model_route(path) and auth != "Bearer " + KEY and not auth:
+                if _is_model_route(path) and auth != "Bearer " + stub.key and not auth:
                     return self._send(401, {"error": "unauthorized", "reason": "missing_token"})
-                if _is_model_route(path) and auth != "Bearer " + KEY:
+                if _is_model_route(path) and auth != "Bearer " + stub.key:
                     return self._send(401, {"error": "auth_failed"})
                 if path == "/api/v1/models":
                     return self._send(307, b"", extra=[("Location", "/api/v1/models/")])

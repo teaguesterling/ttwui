@@ -239,3 +239,9 @@ def test_python_decodes_before_it_cleans_the_error_text(tmp_path):
     fake = type("P", (), {"chromium": Fake(device, True, str(tmp_path)), "firefox": Fake(device, True, str(tmp_path))})
     rows = reach._measure(fake, device, KEY, str(tmp_path))
     assert all(r["chat_error"] == "h=<redacted> k=<redacted> key" for r in rows)
+
+
+def test_scrub_redacts_the_raw_text_before_it_decodes():
+    odd = "tk%2Bkey\\nx-0000"
+    assert reach._scrub("k=" + odd, *reach._secrets("127.0.0.1:9", odd)) == "k=<redacted>"
+    assert reach._scrub("h=127\\\\u002e0\\\\u002e0\\\\u002e1", *reach._secrets("127.0.0.1:9", KEY)) == "h=<redacted>"

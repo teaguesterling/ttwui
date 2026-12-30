@@ -194,3 +194,26 @@ def test_page_alone_removes_the_longer_form_first(stub, page_only):
 def test_page_alone_removes_encoded_forms(stub, page_only):
     stub.chat_error_body = "h=" + stub.addr.split(":")[0].replace(".", "%2E") + " k=" + _u(KEY)
     assert all(r["chat_error"] == "h=<redacted> k=<redacted>" for r in measure(stub))
+
+
+ODD_KEY = "tk%2Bkey\\nx-0000"  # a key that holds a %XX form and a backslash escape as plain text
+
+
+def test_a_key_that_looks_encoded_is_still_removed(stub):
+    stub.key = ODD_KEY
+    stub.chat_error_body = "k=" + ODD_KEY + "."
+    rows = measure(stub, key=ODD_KEY)
+    assert all(r["chat_status"] == 400 and r["chat_error"] == "k=<redacted>." for r in rows)
+
+
+def test_page_alone_removes_a_key_that_looks_encoded(stub, page_only):
+    stub.key = ODD_KEY
+    stub.chat_error_body = "k=" + ODD_KEY + "."
+    assert all(r["chat_error"] == "k=<redacted>." for r in measure(stub, key=ODD_KEY))
+
+
+def test_doubly_escaped_json_forms_are_removed(stub):
+    host = stub.addr.split(":")[0]
+    stub.chat_error_body = "h=" + host.replace(".", "\\\\u002e") + " u=http:\\\\/\\\\/" + stub.addr
+    rows = measure(stub)
+    assert all(r["chat_error"] == "h=<redacted> u=http://<redacted>" for r in rows), [r["chat_error"] for r in rows]
