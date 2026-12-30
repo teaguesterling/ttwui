@@ -60,6 +60,14 @@ def parse_target(value):
     return scheme, host, port
 
 
+def _log_path(path):
+    """A path fit for the log: query values dropped, anything but printable ASCII shown as '?'."""
+    base, q, query = path.partition("?")
+    if q:
+        base += "?" + "&".join(p.partition("=")[0] + ("=" if "=" in p else "") for p in query.split("&"))
+    return re.sub(r"[^\x21-\x7e]", "?", base)
+
+
 class Ticket:
     def __init__(self, queue, key):
         self._queue, self._key, self._open = queue, key, True
@@ -124,6 +132,22 @@ def _same_origin_location(origin, path, location):
 def make_handler():
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"  # every answer closes the connection (streams end by close)
+        _status = 0
+        _sent = 0
+        _backend = "-"
+        _logpath = None
+
+        # The log line is ours (see _dispatch): never a header, a body, or a query value.
+        def log_message(self, *args):
+            pass
+
+        def send_response(self, code, message=None):
+            self._status = code
+            super().send_response(code, message)
+
+        def _write(self, data):
+            self.wfile.write(data)
+            self._sent += len(data)
 
         # -- answers
         def _json(self, status, obj, extra=()):
@@ -135,7 +159,7 @@ def make_handler():
                 self.send_header(k, v)
             self.end_headers()
             if self.command != "HEAD":
-                self.wfile.write(body)
+                self._write(body)
 
         # -- dispatch
         def do_GET(self):
@@ -145,11 +169,22 @@ def make_handler():
 
         def _dispatch(self):
             path = urlsplit(self.path).path
-            if path.startswith(PROXY_PREFIX):
-                return self._proxy()
-            if self.command not in ("GET", "HEAD"):
-                return self._json(405, {"error": "method_not_allowed"})
-            return self._static(path)
+            try:
+                if path.startswith(PROXY_PREFIX):
+                    return self._proxy()
+                if self.command not in ("GET", "HEAD"):
+                    return self._json(405, {"error": "method_not_allowed"})
+                return self._static(path)
+            finally:
+                self._log_line()
+                self.headers = None   # the key goes with the request, not with the handler
+
+        def _log_line(self):
+            line = "%s %s %s %d %d\n" % (self.command, self._backend, _log_path(self._logpath or self.path),
+                                         self._status, self._sent)
+            with self.server.log_lock:
+                self.server.log_stream.write(line)
+                self.server.log_stream.flush()
 
         # -- static files
         def _static(self, path):
@@ -170,7 +205,7 @@ def make_handler():
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             if self.command != "HEAD":
-                self.wfile.write(data)
+                self._write(data)
 
         # -- proxy
         def _proxy(self):
@@ -181,6 +216,7 @@ def make_handler():
             if not BACKEND_ID.fullmatch(backend):
                 return self._json(400, {"error": "bad_backend_id"})
             upstream_path = "/" + tail if slash else "/"
+            self._backend, self._logpath = backend, upstream_path
             try:
                 scheme, host, port = parse_target(self.headers.get("X-Ttwui-Target"))
             except BadTarget as e:
@@ -242,7 +278,7 @@ def make_handler():
                     chunk = resp.read1(CHUNK)
                     if not chunk:
                         break
-                    self.wfile.write(chunk)
+                    self._write(chunk)
                     self.wfile.flush()
             except (OSError, http.client.HTTPException):
                 pass  # upstream or client went away: the body just ends
@@ -260,6 +296,8 @@ class Server(ThreadingHTTPServer):
 def make_server(web_dir, host="127.0.0.1", port=0, **options):
     server = Server((host, port), make_handler())
     server.web_dir = web_dir
+    server.log_stream = options.get("log_stream") or sys.stderr
+    server.log_lock = threading.Lock()
     server.queue = DeviceQueue()
     return server
 
