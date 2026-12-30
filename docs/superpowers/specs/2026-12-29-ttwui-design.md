@@ -193,7 +193,7 @@ The page uses utote.js (`adapter.js`, `unlock.js`, `local-provider.js`), copied 
 | `settings` | kv | no | default backend, theme, per-tool defaults |
 
 - Sealed collections are encrypted in the page. The store cannot read a key.
-- With no store connected, the page uses utote's `local-provider.js` (state in this browser only). The user can connect a store later and move the state.
+- With no store connected, the page uses utote's `local-provider.js` (state in this browser only). The user can connect a store later and move the state. A remote store needs a page at `https://` or `http://localhost` (utote's connect rule), so a page opened from a `file:` address uses the local provider only. The page holds the manifest as data and never fetches `datastore.json`; the pinned utote client does not fetch it either (measured 2026-12-30).
 - utote is Apache-2.0. The copy keeps its license file and notice in `state/`. The owner decided on 2026-12-29: copy utote.js now, at a pinned commit, and replace the copy with the published package when the utote lead publishes it. The utote repo opens at the same time.
 
 ## 10. tttui
