@@ -1,6 +1,6 @@
 # ttwui design
 
-Status: approved on 2026-12-29 as a proof of concept. The owner's terms: build it as a preliminary implementation; the tool-language research reviews it against its plans; it may be rebuilt. Written by Claude (ttwui lead session).
+Status: approved on 2026-12-29 as a proof of concept. Revised on 2026-12-30: the page uses classic scripts, not ES modules (section 5, note). The owner's terms: build it as a preliminary implementation; the tool-language research reviews it against its plans; it may be rebuilt. Written by Claude (ttwui lead session).
 
 ## 1. Intent
 
@@ -75,12 +75,14 @@ The first step of the plan is a measurement: one chat POST and one streamed (SSE
 
 | | A. Static app + Python proxy (chosen) | B. Framework app + Node server | C. Server first |
 |---|---|---|---|
-| Page | Plain ES modules and HTML, no build | Svelte or Preact, built with Vite | Server renders, page is thin |
+| Page | Classic scripts and HTML, no build | Svelte or Preact, built with Vite | Server renders, page is thin |
 | Static mode | Open from disk or any http server | Only after a build | Cut-down |
 | Server | `ttwui-serve`, Python standard library | Node | Python or Node |
 | Cost | UI code by hand | Dependencies, a build, a new runtime | Static mode loses |
 
-The owner chose A on 2026-12-29. utote.js is already plain ES modules with no dependencies. Python matches the `ttt` tools. B adds a build and a dependency tree to a small app. C works against the static mode.
+The owner chose A on 2026-12-29. Python matches the `ttt` tools. B adds a build and a dependency tree to a small app. C works against the static mode.
+
+**Note, 2026-12-30: classic scripts, not ES modules.** The first plan step measured a `file://` page against the stub device (PR 1). Chromium did not load a module script from the `file` page (`module_script_loads` false; the console says the load is blocked by CORS policy, origin `null`). Firefox loaded it; both browsers loaded it over `http://localhost`. Goal 1 needs a page that opens from disk in Chromium, so the owner decided: no ES modules. Each file is a classic script that sets one name on one global object, `globalThis.ttwui` (`window.ttwui` in the page). `index.html` loads the files in a fixed order with plain `<script>` tags. There is still no build step to run the page. utote.js is written as ES modules, so a small generated wrapper file turns the pinned copy into a classic script (section 9).
 
 ## 6. Architecture
 
@@ -89,7 +91,7 @@ The owner chose A on 2026-12-29. utote.js is already plain ES modules with no de
  ├── ui/            views: dashboard, tools, chat, backends, settings
  ├── tools/         tool records (JSON) + one runner
  ├── backends/      device client, woollama client, transport
- ├── state/         utote.js adapter + unlock.js (copied, pinned)
+ ├── state/         utote.js copy (pinned) + its classic-script wrapper
  └── datastore.json the utote manifest
         │
         ├── static mode ──► device gateway :80 (model routes only)
@@ -97,6 +99,8 @@ The owner chose A on 2026-12-29. utote.js is already plain ES modules with no de
         │
         └── server mode ──► ttwui-serve (same origin) ──► device :80, system routes, woollama
 ```
+
+Every `.js` file is a classic script. It sets `globalThis.ttwui.<group>.<name>`, where `<group>` is its folder (`rules`, `backends`, `tools`, `state`, `ui`) and `<name>` is the file name in camelCase. A file reads another only at call time, never while it loads, so the load order in `index.html` is a list, not a graph. A tool record's `run.module` stays a file path; the runner finds the tool at `ttwui.tools.<name>`.
 
 ### 6.1 Transport
 
@@ -147,7 +151,7 @@ A tool record is one JSON object. It describes a tool. The tool's logic is a fun
 }
 ```
 
-- `run` names a module and a function with one interface: `run(params, ctx)`. It returns a result, or an async iterator when `stream` is `sse`. `ctx` holds the transport, the backend and the copied rules. The function is hand-written now. A generator may write it later.
+- `run` names a tool file and a function with one interface: `run(params, ctx)`. It returns a result, or an async iterator when `stream` is `sse`. `ctx` holds the transport, the backend and the copied rules. The function is hand-written now. A generator may write it later.
 - `calls` is information only: the routes the tool touches. The page uses it for `needs`, for the `ttwui-serve` allowlist, and for display. It is not an execution plan.
 - `base` names a route base: `v1` (`/v1`) or `mgmt` (`/api/v1`). `path` is relative to it.
 - `params[].type` is a data type: `str`, `int`, `float`, `bool`, `bytes`, `list`, or a literal set in `choices`. `format` carries the meaning, for example `model-id`. `help`, `min` and `max` are optional.
@@ -159,7 +163,7 @@ A tool record is one JSON object. It describes a tool. The tool's logic is a fun
 
 ## 7. Rules copied from `ttt`
 
-Each rule is copied with a test that names the `ttt` source function. Each rule lives in its own module with one exported function. The role lists and the scrub names are data files, not code. A generator can then replace a rule module later. Sources are `bin/tiinylib.py` and `bin/ttt` of the public TTt repo at commit 8bb899e (main on 2026-12-29). A later TTt change is copied on purpose, not by drift.
+Each rule is copied with a test that names the `ttt` source function. Each rule lives in its own file, a classic script that sets one function on `ttwui.rules`. The role lists and the scrub names are data files, not code. A generator can then replace a rule file later. Sources are `bin/tiinylib.py` and `bin/ttt` of the public TTt repo at commit 8bb899e (main on 2026-12-29). A later TTt change is copied on purpose, not by drift.
 
 1. Model roles and resolution: a role (`chat`, `fast`, `ocr`, `tts`, `asr`, ...) maps to a model id (`resolve_model`, `ROLES`).
 2. `--think` and `--fast`, and their `max_tokens` defaults (1200, or 16384 with think, for `ask`).
@@ -180,7 +184,7 @@ Each rule is copied with a test that names the `ttt` source function. Each rule 
 
 ## 9. State in utote
 
-The page uses utote.js (`adapter.js`, `unlock.js`), copied into `state/` at a pinned version. The manifest `datastore.json`:
+The page uses utote.js (`adapter.js`, `unlock.js`, `local-provider.js`), copied into `state/src/` at a pinned version. The copies are ES modules and stay unedited. A small stdlib script joins them into one classic script, `state/utote.classic.js`, which sets `ttwui.state.utote`. The result is committed, and a test checks that it is what the script produces from the pinned copies. The manifest `datastore.json`:
 
 | Collection | Key pattern | Sealed | Holds |
 |---|---|---|---|
