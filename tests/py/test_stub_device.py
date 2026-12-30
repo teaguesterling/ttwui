@@ -198,3 +198,11 @@ def test_hang_running_blocks_until_release(stub):
     stub.release_slow()
     t.join(3)
     assert done == [200]
+
+
+def test_model_entries_and_chat_error_body_aids(stub):
+    stub.model_entries = [{"id": "a/b", "supports_chat": False}]
+    assert json.loads(call(stub, "/v1/models")[2])["data"] == stub.model_entries
+    stub.chat_error_body = "nope"
+    st, _, b = chat(stub, "a/b")
+    assert st == 400 and b == b"nope" and stub.chat_models == ["a/b"]

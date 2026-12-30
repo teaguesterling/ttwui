@@ -19,7 +19,7 @@ import threading
 VARS = ("TTWUI_REACH_DEVICE", "TTWUI_REACH_KEY")
 FIELDS = ("browser", "page", "secure_context", "crypto_subtle",
           "module_script_loads", "module_script_error", "classic_script_loads", "chat_note",
-          "chat_status", "sse_first_event")
+          "chat_status", "chat_error", "sse_first_event")
 FIRST_EVENT_MS = 120000   # give up waiting for the first SSE event
 CALL_MS = 300000          # give up on the whole chat call
 
@@ -40,6 +40,7 @@ async ([device, key, limits]) => {
     classic_script_loads: window.__classic_ok === true && !!(window.ttwui && window.ttwui.probe && window.ttwui.probe.ok),
     chat_note: null,
     chat_status: null,
+    chat_error: null,
     sse_first_event: false,
   };
   const auth = { Authorization: 'Bearer ' + key };
@@ -48,22 +49,44 @@ async ([device, key, limits]) => {
   const allTimer = setTimeout(() => stop('call timeout'), limits.call);
   let firstTimer = null;
   try {
-    // The model is one that is already running. A chat POST for any other model could start a load.
+    // The model is one that is already running and that /v1/models lists. A chat POST for any other model could start a load.
     const rr = await fetch(base + '/api/v1/models/running', { headers: auth, signal: ctl.signal });
     const running = rr.ok ? ((await rr.json()).running || []) : [];
     if (!running.length) {
       out.chat_note = rr.ok ? 'no model running; no chat POST sent' : 'running list unavailable; no chat POST sent';
       return out;
     }
+    const lr = await fetch(base + '/v1/models', { headers: auth, signal: ctl.signal });
+    const listed = lr.ok ? ((await lr.json()).data || []) : null;
+    if (!listed) {
+      out.chat_note = 'model list unavailable; no chat POST sent';
+      return out;
+    }
+    const usable = listed.filter((m) => running.includes(m.id) && m.supports_chat !== false);
+    const pick = usable.find((m) => m.supports_chat === true) || usable[0];
+    if (!pick) {
+      out.chat_note = 'no running model is listed by /v1/models; no chat POST sent';
+      return out;
+    }
     firstTimer = setTimeout(() => { if (!out.sse_first_event) stop('first event timeout'); }, limits.first);
     const r = await fetch(base + '/v1/chat/completions', {
       method: 'POST',
       headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: running[0], messages: [{ role: 'user', content: 'Say hi.' }],
+      body: JSON.stringify({ model: pick.id, messages: [{ role: 'user', content: 'Say hi.' }],
                              max_tokens: 8, stream: true }),
       signal: ctl.signal,
     });
     out.chat_status = r.status;
+    if (!r.ok) {
+      // the first 400 characters of the body, with the key and the address taken out before the cut
+      const host = new URL(base).hostname;
+      const secrets = [key, key.trim(), device, host, host.replace(/^\\[|\\]$/g, '')]
+        .filter((x) => x).sort((a, b) => b.length - a.length);
+      let text = await r.text();
+      for (const x of secrets) text = text.replace(new RegExp(x.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&'), 'gi'), '<redacted>');
+      out.chat_error = text.replace(/[\\x00-\\x1f]+/g, ' ').slice(0, 400);
+      return out;
+    }
     const reader = r.body.getReader();
     const dec = new TextDecoder();
     let buf = '';
@@ -137,10 +160,16 @@ def _serve(directory: str):
     return httpd
 
 
+def _secrets(device: str, key: str, *more) -> list:
+    """Every form of the device and key that could appear in text: as given, trimmed, host only."""
+    host = device[1:device.index("]")] if device.startswith("[") else device.split(":")[0]
+    return [s for s in (*more, key, key.strip(), device, host) if s]
+
+
 def _clean(text: str, *secrets) -> str:
-    for secret in secrets:
-        if secret:
-            text = text.replace(secret, "<redacted>")
+    """Replace each secret, longest first and in any case, so a longer form is not left half-cut."""
+    for secret in sorted({s for s in secrets if s}, key=len, reverse=True):
+        text = re.sub(re.escape(secret), "<redacted>", text, flags=re.I)
     return text
 
 
@@ -173,7 +202,9 @@ def _measure(playwright, device: str, key: str, workdir: str, limits=(FIRST_EVEN
                         res["module_script_error"] = None
                     else:
                         why = seen[0] if seen else "no console error; the flag was not set within 2 s"
-                        res["module_script_error"] = _clean(why, workdir, device, key)[:300]
+                        res["module_script_error"] = _clean(why, *_secrets(device, key, workdir))[:300]
+                    if res.get("chat_error"):
+                        res["chat_error"] = _clean(res["chat_error"], *_secrets(device, key, workdir))[:400]
                     res.update(browser=name, page=page_name)
                     results.append(summarize(res))
                     ctx.close()
@@ -201,7 +232,7 @@ def main(argv, environ) -> int:
             for row in _measure(p, device, key, workdir):
                 print(json.dumps(row), flush=True)
     except Exception as e:
-        print("reach failed: %s: %s" % (type(e).__name__, _clean(str(e), workdir, device, key)[:300]),
+        print("reach failed: %s: %s" % (type(e).__name__, _clean(str(e), *_secrets(device, key, workdir))[:300]),
               file=sys.stderr)
         return 1
     finally:

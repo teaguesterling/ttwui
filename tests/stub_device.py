@@ -42,6 +42,8 @@ class StubDevice:
         self.requests = []
         self.running = list(RUNNING)   # test aid: what /models/running reports
         self.chat_models = []          # test aid: the model of each chat POST (never the key)
+        self.model_entries = None      # test aid: the /v1/models data (dicts); None: every model, bare id
+        self.chat_error_body = None    # test aid: a chat POST answers 400 with this text
         self.hang_running = False      # test aid: /models/running blocks until release_slow()
         self.last_auth = None
         self._slow = threading.Event()
@@ -134,7 +136,7 @@ class StubDevice:
                 if path == "/api/v1/models":
                     return self._send(307, b"", extra=[("Location", "/api/v1/models/")])
                 if path == "/v1/models":
-                    return self._send(200, {"object": "list", "data": [{"id": m} for m in MODELS]})
+                    return self._send(200, {"object": "list", "data": stub.model_entries or [{"id": m} for m in MODELS]})
                 if path == "/api/v1/models/":
                     return self._send(200, {"models": [{"model_id": m, "installed": True} for m in MODELS]})
                 if path == "/api/v1/models/running":
@@ -163,6 +165,8 @@ class StubDevice:
             def _chat(self, req):
                 model = req.get("model")
                 stub.chat_models.append(model)
+                if stub.chat_error_body is not None:
+                    return self._send(400, stub.chat_error_body.encode(), ctype="text/plain")
                 if model == "slow/model":
                     stub._slow.wait(30)  # nothing is sent until release_slow()
                 if not req.get("stream"):
