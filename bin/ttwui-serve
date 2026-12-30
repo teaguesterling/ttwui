@@ -5,6 +5,7 @@ One file, Python standard library only (design 6.2). The page names the device i
 X-Ttwui-Target and sends the key in Authorization; both are forwarded and neither is kept.
 """
 import http.client
+import ipaddress
 import json
 import mimetypes
 import os
@@ -18,6 +19,41 @@ BACKEND_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 FORWARD_HEADERS = ("Content-Type", "Authorization", "Accept")
 UPSTREAM_TIMEOUT = 600
 CHUNK = 8192
+
+
+class BadTarget(Exception):
+    """X-Ttwui-Target is not `http|https "://" host [":" port]`."""
+
+
+# As ttt check_address (bin/tiinylib.py @ 8bb899e): host name or IPv4, or [IPv6%zone], then a port.
+_TARGET = re.compile(r"(?P<scheme>http|https)://(?:\[(?P<v6>[^\[\]]*)\]|(?P<host>[A-Za-z0-9_.-]+))"
+                     r"(?::(?P<port>[0-9]{1,5}))?")
+
+
+def parse_target(value):
+    """(scheme, host, port) of a target value, or raise BadTarget. The reason never quotes the value."""
+    if not value:
+        raise BadTarget("missing or empty")
+    if len(value) > 255:
+        raise BadTarget("longer than 255 characters")
+    m = _TARGET.fullmatch(value)
+    if not m:
+        raise BadTarget("not scheme://host[:port] with an http or https scheme and nothing else")
+    scheme = m.group("scheme")
+    port = int(m.group("port")) if m.group("port") else (443 if scheme == "https" else 80)
+    if not 0 < port < 65536:
+        raise BadTarget("port out of range")
+    host = m.group("host")
+    if host is None:
+        host = m.group("v6")
+        ip, percent, zone = host.partition("%")
+        try:
+            ipaddress.IPv6Address(ip)
+        except ValueError:
+            raise BadTarget("bad IPv6 address") from None
+        if percent and not re.fullmatch(r"[A-Za-z0-9_.-]+", zone):
+            raise BadTarget("bad IPv6 zone")
+    return scheme, host, port
 
 
 def make_handler():
@@ -80,9 +116,10 @@ def make_handler():
             if not BACKEND_ID.fullmatch(backend):
                 return self._json(400, {"error": "bad_backend_id"})
             upstream_path = "/" + tail if slash else "/"
-            target = self.headers.get("X-Ttwui-Target") or ""
-            u = urlsplit(target)
-            scheme, host, port = u.scheme, u.hostname, u.port or (443 if u.scheme == "https" else 80)
+            try:
+                scheme, host, port = parse_target(self.headers.get("X-Ttwui-Target"))
+            except BadTarget as e:
+                return self._json(400, {"error": "bad_target", "reason": str(e)})
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length) if length else None
             headers = {k: self.headers[k] for k in FORWARD_HEADERS if self.headers.get(k)}
