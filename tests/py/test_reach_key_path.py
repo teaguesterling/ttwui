@@ -35,6 +35,7 @@ def run(tmp_path_factory):
     mp = pytest.MonkeyPatch()
     mp.chdir(cwd)
     mp.setattr(tempfile, "tempdir", str(tmpdir))
+    mp.setenv("TMPDIR", str(tmpdir))  # a write to $TMPDIR lands in the scanned tree too
     mp.setattr(reach.shutil, "rmtree", lambda *a, **k: None)  # keep the temp tree so it can be read
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -98,3 +99,8 @@ def test_module_script_rows_say_why(run):
     assert "CORS" in (blocked["module_script_error"] or "")
     for k in (("chromium", "http-localhost"), ("firefox", "file"), ("firefox", "http-localhost")):
         assert by[k]["module_script_loads"] is True and by[k]["module_script_error"] is None
+
+
+def test_classic_script_loads_in_every_case(run):
+    # the oracle of the new page layout: a classic script sets a global on a file page too
+    assert [r["classic_script_loads"] for r in run["rows"]] == [True, True, True, True]

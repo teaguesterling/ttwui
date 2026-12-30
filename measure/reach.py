@@ -18,31 +18,50 @@ import threading
 
 VARS = ("TTWUI_REACH_DEVICE", "TTWUI_REACH_KEY")
 FIELDS = ("browser", "page", "secure_context", "crypto_subtle",
-          "module_script_loads", "module_script_error", "chat_status", "sse_first_event")
+          "module_script_loads", "module_script_error", "classic_script_loads", "chat_note",
+          "chat_status", "sse_first_event")
+FIRST_EVENT_MS = 120000   # give up waiting for the first SSE event
+CALL_MS = 300000          # give up on the whole chat call
 
-_HOST = re.compile(r"^(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.%A-Za-z]+\])(?::([0-9]+))?$")
+_HOST = re.compile(r"^(?:[A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(?::([0-9]+))?$")
 
 PROBE_JS = "window.__module_ok = true;\n"
+# a classic script, set up the way the page files will be (design 5 note): one global namespace
+PROBE_CLASSIC_JS = ("(function () {\n  var ns = (globalThis.ttwui = globalThis.ttwui || {});\n"
+                    "  ns.probe = { ok: true };\n  window.__classic_ok = true;\n})();\n")
 
 PAGE_JS = """
-async ([device, key]) => {
+async ([device, key, limits]) => {
   const base = 'http://' + device;
   const out = {
     secure_context: window.isSecureContext,
     crypto_subtle: !!(window.crypto && window.crypto.subtle),
     module_script_loads: window.__module_ok === true,
+    classic_script_loads: window.__classic_ok === true && !!(window.ttwui && window.ttwui.probe && window.ttwui.probe.ok),
+    chat_note: null,
     chat_status: null,
     sse_first_event: false,
   };
   const auth = { Authorization: 'Bearer ' + key };
+  const ctl = new AbortController();
+  const stop = (note) => { if (!out.chat_note) out.chat_note = note; ctl.abort(); };
+  const allTimer = setTimeout(() => stop('call timeout'), limits.call);
+  let firstTimer = null;
   try {
-    const m = await fetch(base + '/v1/models', { headers: auth });
-    const model = (await m.json()).data[0].id;
+    // The model is one that is already running. A chat POST for any other model could start a load.
+    const rr = await fetch(base + '/api/v1/models/running', { headers: auth, signal: ctl.signal });
+    const running = rr.ok ? ((await rr.json()).running || []) : [];
+    if (!running.length) {
+      out.chat_note = rr.ok ? 'no model running; no chat POST sent' : 'running list unavailable; no chat POST sent';
+      return out;
+    }
+    firstTimer = setTimeout(() => { if (!out.sse_first_event) stop('first event timeout'); }, limits.first);
     const r = await fetch(base + '/v1/chat/completions', {
       method: 'POST',
       headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Say hi.' }],
+      body: JSON.stringify({ model: running[0], messages: [{ role: 'user', content: 'Say hi.' }],
                              max_tokens: 8, stream: true }),
+      signal: ctl.signal,
     });
     out.chat_status = r.status;
     const reader = r.body.getReader();
@@ -56,7 +75,10 @@ async ([device, key]) => {
     }
     await reader.cancel();
   } catch (e) {
-    out.error = String(e && e.name || 'error');
+    if (!out.chat_note) out.chat_note = 'chat call failed: ' + String(e && e.name || 'error');
+  } finally {
+    clearTimeout(allTimer);
+    if (firstTimer) clearTimeout(firstTimer);
   }
   return out;
 }
@@ -71,7 +93,7 @@ def check_device(value: str) -> str:
     if value.startswith("["):
         import ipaddress
         try:
-            ipaddress.IPv6Address(value[1:value.index("]")].split("%")[0])
+            ipaddress.IPv6Address(value[1:value.index("]")])
         except ValueError:
             raise ValueError("TTWUI_REACH_DEVICE must be host or host:port") from None
     return value
@@ -80,17 +102,24 @@ def check_device(value: str) -> str:
 def write_files(workdir: str) -> None:
     pathlib.Path(workdir, "index.html").write_text(build_page())
     pathlib.Path(workdir, "probe.js").write_text(PROBE_JS)
+    pathlib.Path(workdir, "probe-classic.js").write_text(PROBE_CLASSIC_JS)
 
 
 def check_files(workdir: str) -> None:
-    for name in ("probe.js", "index.html"):
+    """The probe files exist and the page names both, so a wrong path cannot pass for a browser block."""
+    for name in ("probe.js", "probe-classic.js", "index.html"):
         if not pathlib.Path(workdir, name).is_file():
-            raise RuntimeError("harness error: %s is missing, so a module result would mean nothing" % name)
+            raise RuntimeError("harness error: %s is missing, so a script result would mean nothing" % name)
+    page = pathlib.Path(workdir, "index.html").read_text()
+    for name in ("probe.js", "probe-classic.js"):
+        if 'src="%s"' % name not in page:
+            raise RuntimeError("harness error: index.html does not name %s" % name)
 
 
 def build_page() -> str:
     return ('<!doctype html><meta charset="utf-8"><title>reach</title>\n'
-            '<script type="module" src="probe.js"></script>\n')
+            '<script type="module" src="probe.js"></script>\n'
+            '<script src="probe-classic.js"></script>\n')
 
 
 def summarize(result: dict) -> dict:
@@ -115,7 +144,7 @@ def _clean(text: str, *secrets) -> str:
     return text
 
 
-def _measure(playwright, device: str, key: str, workdir: str):
+def _measure(playwright, device: str, key: str, workdir: str, limits=(FIRST_EVENT_MS, CALL_MS)):
     write_files(workdir)
     check_files(workdir)
     httpd = _serve(workdir)
@@ -139,7 +168,7 @@ def _measure(playwright, device: str, key: str, workdir: str):
                     except Exception:
                         pass  # not loaded: the page script reports it as false
                     seen = list(errors)  # before the device call, so no device text is in it
-                    res = page.evaluate(PAGE_JS, [device, key])
+                    res = page.evaluate(PAGE_JS, [device, key, {"first": limits[0], "call": limits[1]}])
                     if res["module_script_loads"]:
                         res["module_script_error"] = None
                     else:

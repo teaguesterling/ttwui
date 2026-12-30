@@ -26,7 +26,8 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 KEY = "test-key-kitchen-0000"
 TURBO = "Qwen/Qwen3.6-35B-A3B-Turbo"
 GEMMA = "google/gemma-4-26B-A4B-it"
-MODELS = [TURBO, GEMMA, "big/model-x", "cut/model", "empty/model", "trunc/model", "err/model"]
+MODELS = [TURBO, GEMMA, "big/model-x", "cut/model", "empty/model", "trunc/model", "err/model",
+          "slow/model", "stall/model"]
 RUNNING = [TURBO]
 EXPOSE = ("x-tiiny-trace-id, x-request-id, request-id, x-token-usage, Content-Disposition, "
           "X-Content-SHA256, Retry-After")
@@ -39,6 +40,9 @@ def _is_model_route(path):
 class StubDevice:
     def __init__(self):
         self.requests = []
+        self.running = list(RUNNING)   # test aid: what /models/running reports
+        self.chat_models = []          # test aid: the model of each chat POST (never the key)
+        self.hang_running = False      # test aid: /models/running blocks until release_slow()
         self.last_auth = None
         self._slow = threading.Event()
         self._server = None
@@ -134,8 +138,10 @@ class StubDevice:
                 if path == "/api/v1/models/":
                     return self._send(200, {"models": [{"model_id": m, "installed": True} for m in MODELS]})
                 if path == "/api/v1/models/running":
-                    return self._send(200, {"running": RUNNING, "instances": {"running": [
-                        {"model_id": m, "npu_usage": 0.5, "status": "running"} for m in RUNNING]}})
+                    if stub.hang_running:
+                        stub._slow.wait(30)
+                    return self._send(200, {"running": stub.running, "instances": {"running": [
+                        {"model_id": m, "npu_usage": 0.5, "status": "running"} for m in stub.running]}})
                 if path.startswith("/api/v1/models/"):
                     rest = path[len("/api/v1/models/"):]
                     mid, _, action = rest.rpartition("/")
@@ -156,6 +162,9 @@ class StubDevice:
 
             def _chat(self, req):
                 model = req.get("model")
+                stub.chat_models.append(model)
+                if model == "slow/model":
+                    stub._slow.wait(30)  # nothing is sent until release_slow()
                 if not req.get("stream"):
                     msg = {"role": "assistant", "content": "hi"}
                     finish = "stop"
@@ -178,6 +187,8 @@ class StubDevice:
                     self.wfile.flush()
 
                 ev({"content": "hi"})
+                if model == "stall/model":
+                    stub._slow.wait(30)  # first event sent; the rest waits for release_slow()
                 if model == "err/model":
                     self.wfile.write(b'event: error\ndata: {"error":"stub_error"}\n\n')
                 elif model == "trunc/model":
@@ -187,7 +198,11 @@ class StubDevice:
                     self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush()
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class Server(ThreadingHTTPServer):
+            def handle_error(self, request, client_address):
+                pass  # a client that gives up (a timeout test) is not an error here
+
+        self._server = Server(("127.0.0.1", 0), Handler)
         self._server.daemon_threads = True
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
         return "127.0.0.1:%d" % self._server.server_address[1]

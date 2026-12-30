@@ -147,3 +147,54 @@ def test_slow_blocks_until_release(stub):
     stub.release_slow()
     t.join(3)
     assert done == [200]
+
+
+def test_running_list_can_be_set_and_chat_models_are_logged(stub):
+    stub.running = ["google/gemma-4-26B-A4B-it"]
+    assert json.loads(call(stub, "/api/v1/models/running")[2])["running"] == stub.running
+    chat(stub, "google/gemma-4-26B-A4B-it")
+    assert stub.chat_models == ["google/gemma-4-26B-A4B-it"]
+    stub.running = []
+    assert json.loads(call(stub, "/api/v1/models/running")[2])["running"] == []
+
+
+def _in_thread(fn):
+    done = []
+    t = threading.Thread(target=lambda: done.append(fn()))
+    t.start()
+    return t, done
+
+
+def test_slow_model_sends_nothing_until_release(stub):
+    t, done = _in_thread(lambda: chat(stub, "slow/model", stream=True)[0])
+    time.sleep(0.3)
+    assert not done
+    stub.release_slow()
+    t.join(3)
+    assert done == [200]
+
+
+def test_stall_model_sends_a_first_event_then_waits(stub):
+    req = urllib.request.Request(
+        "http://%s/v1/chat/completions" % stub.addr, method="POST",
+        data=json.dumps({"model": "stall/model", "stream": True, "messages": []}).encode(),
+        headers={"Authorization": "Bearer " + KEY, "Content-Type": "application/json"})
+    r = urllib.request.urlopen(req, timeout=5)
+    assert r.readline().startswith(b"data:")
+    got = []
+    t, _ = _in_thread(lambda: got.append(r.read()))
+    time.sleep(0.3)
+    assert not got
+    stub.release_slow()
+    t.join(3)
+    assert got and b"[DONE]" in got[0]
+
+
+def test_hang_running_blocks_until_release(stub):
+    stub.hang_running = True
+    t, done = _in_thread(lambda: call(stub, "/api/v1/models/running")[0])
+    time.sleep(0.3)
+    assert not done
+    stub.release_slow()
+    t.join(3)
+    assert done == [200]
