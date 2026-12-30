@@ -18,7 +18,7 @@ def test_summary_omits_key_and_address():
         "browser": "chromium", "page": "file", "secure_context": False,
         "crypto_subtle": False, "module_script_loads": True,
         "module_script_error": None, "classic_script_loads": True,
-        "chat_note": None, "chat_status": 200, "sse_first_event": True,
+        "chat_note": None, "chat_status": 200, "chat_error": None, "sse_first_event": True,
         "key": KEY, "device": "127.0.0.1:1",
     })
     text = json.dumps(out)
@@ -26,7 +26,7 @@ def test_summary_omits_key_and_address():
     assert "127.0.0.1" not in text
     assert set(out) == {"browser", "page", "secure_context", "crypto_subtle",
                         "module_script_loads", "module_script_error", "classic_script_loads",
-                        "chat_note", "chat_status", "sse_first_event"}
+                        "chat_note", "chat_status", "chat_error", "sse_first_event"}
 
 
 def test_main_needs_both_variables(capsys):
@@ -154,7 +154,8 @@ class _FakePage:
             h(_Msg("Failed to load http://%s/v1/models" % self.device))
         return {"module_script_loads": self.module_ok, "classic_script_loads": True,
                 "secure_context": True, "crypto_subtle": True, "chat_status": None,
-                "chat_note": None, "sse_first_event": False}
+                "chat_note": None, "sse_first_event": False,
+                "chat_error": "bad request from %s with key %s" % (self.device, KEY)}
 
 
 class _Fake:
@@ -194,3 +195,58 @@ def test_module_error_ignores_console_errors_from_the_device_call(tmp_path):
     rows = reach._measure(fake, device, KEY, str(tmp_path))
     bad = [r for r in rows if not r["module_script_loads"]]
     assert bad and all(r["module_script_error"].startswith("no console error") for r in bad)
+
+
+def test_chat_error_is_cleaned_again_in_python(tmp_path):
+    # the page redacts first; this pins the second pass, for a page that missed something
+    device = "127.0.0.1:9"
+    fake = type("P", (), {"chromium": _Fake(device, True, str(tmp_path)),
+                          "firefox": _Fake(device, True, str(tmp_path))})
+    rows = reach._measure(fake, device, KEY, str(tmp_path))
+    assert all(r["chat_error"] == "bad request from <redacted> with key <redacted>" for r in rows)
+    assert KEY not in json.dumps(rows) and device not in json.dumps(rows)
+
+
+def test_clean_takes_out_the_bare_host_in_any_case_and_the_trimmed_key():
+    secrets = reach._secrets("Kitchen.local:80", " " + KEY + " ")
+    out = reach._clean("Saw KITCHEN.local and kitchen.LOCAL:80, key %s" % KEY, *secrets)
+    assert out == "Saw <redacted> and <redacted>, key <redacted>"
+    v6 = reach._clean("at ::1 and [::1]:80", *reach._secrets("[::1]:80", KEY))
+    assert "::1" not in v6
+
+
+def test_decode_gives_the_plain_text_of_json_and_url_forms():
+    assert reach._decode("a\\u002eb\\/c%2Ed%252Ee") == "a.b/c.d.e"
+    assert reach._decode("ke\ny") == "key"
+    assert reach._decode("100% sure %zz") == "100% sure %zz"
+
+
+def test_python_decodes_before_it_cleans_the_error_text(tmp_path):
+    # a page that missed an encoded form: Python still removes it
+    device = "127.0.0.1:9"
+    seen = {}
+
+    class Page(_FakePage):
+        def evaluate(self, js, args):
+            res = super().evaluate(js, args)
+            res["chat_error"] = "h=127%2E0%2E0%2E1 k=" + "".join("\\u%04x" % ord(c) for c in KEY) + " ke\ny"
+            return res
+
+    class Fake(_Fake):
+        def new_page(self):
+            return Page(self.device, self.module_ok, self.workdir, self.quiet)
+
+    fake = type("P", (), {"chromium": Fake(device, True, str(tmp_path)), "firefox": Fake(device, True, str(tmp_path))})
+    rows = reach._measure(fake, device, KEY, str(tmp_path))
+    assert all(r["chat_error"] == "h=<redacted> k=<redacted> key" for r in rows)
+
+
+def test_scrub_redacts_the_raw_text_before_it_decodes():
+    odd = "tk%2Bkey\\nx-0000"
+    assert reach._scrub("k=" + odd, "127.0.0.1:9", odd) == "k=<redacted>"
+    assert reach._scrub("h=127\\\\u002e0\\\\u002e0\\\\u002e1", "127.0.0.1:9", KEY) == "h=<redacted>"
+
+
+def test_scrub_removes_a_key_that_contains_the_host_whole():
+    key = "ab127.0.0.1cd+zz-0000"
+    assert reach._scrub("k=" + key.replace("+", "%2B") + ".", "127.0.0.1:9", key) == "k=<redacted>."
