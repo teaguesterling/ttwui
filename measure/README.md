@@ -17,3 +17,7 @@ The chat call uses a running model that `/v1/models` lists. With none it sends n
 Rows run on the stub prove the harness, not the device. Run only by the person the lead names.
 
 `classic_script_loads` false on a Chromium `file` page stops phase 1 (design 5 note).
+
+## Limits of chat_error redaction
+
+The key and host are removed in plain, JSON-escaped and %-encoded forms, nested included. They are not removed in these forms: HTML entities, `\xNN`, `\u{..}`, base64 or hex encodings, a partial echo (for example the first 8 characters), or a key split by a space.

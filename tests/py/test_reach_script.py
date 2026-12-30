@@ -243,5 +243,10 @@ def test_python_decodes_before_it_cleans_the_error_text(tmp_path):
 
 def test_scrub_redacts_the_raw_text_before_it_decodes():
     odd = "tk%2Bkey\\nx-0000"
-    assert reach._scrub("k=" + odd, *reach._secrets("127.0.0.1:9", odd)) == "k=<redacted>"
-    assert reach._scrub("h=127\\\\u002e0\\\\u002e0\\\\u002e1", *reach._secrets("127.0.0.1:9", KEY)) == "h=<redacted>"
+    assert reach._scrub("k=" + odd, "127.0.0.1:9", odd) == "k=<redacted>"
+    assert reach._scrub("h=127\\\\u002e0\\\\u002e0\\\\u002e1", "127.0.0.1:9", KEY) == "h=<redacted>"
+
+
+def test_scrub_removes_a_key_that_contains_the_host_whole():
+    key = "ab127.0.0.1cd+zz-0000"
+    assert reach._scrub("k=" + key.replace("+", "%2B") + ".", "127.0.0.1:9", key) == "k=<redacted>."

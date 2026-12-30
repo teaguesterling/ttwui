@@ -217,3 +217,19 @@ def test_doubly_escaped_json_forms_are_removed(stub):
     stub.chat_error_body = "h=" + host.replace(".", "\\\\u002e") + " u=http:\\\\/\\\\/" + stub.addr
     rows = measure(stub)
     assert all(r["chat_error"] == "h=<redacted> u=http://<redacted>" for r in rows), [r["chat_error"] for r in rows]
+
+
+HOST_KEY = "ab127.0.0.1cd+zz-0000"  # a key that holds the stub host; the body sends it %-encoded
+
+
+def test_key_that_contains_the_host_is_removed_whole(stub):
+    stub.key = HOST_KEY
+    stub.chat_error_body = "k=" + HOST_KEY.replace("+", "%2B") + "."
+    rows = measure(stub, key=HOST_KEY)
+    assert all(r["chat_status"] == 400 and r["chat_error"] == "k=<redacted>." for r in rows), [r["chat_error"] for r in rows]
+
+
+def test_page_alone_removes_a_key_that_contains_the_host(stub, page_only):
+    stub.key = HOST_KEY
+    stub.chat_error_body = "k=" + HOST_KEY.replace("+", "%2B") + "."
+    assert all(r["chat_error"] == "k=<redacted>." for r in measure(stub, key=HOST_KEY))

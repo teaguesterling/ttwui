@@ -90,11 +90,11 @@ async ([device, key, limits]) => {
         .filter((x) => x).sort((a, b) => b.length - a.length);
       // Remove the secrets as written, then the plain text of the escapes (JSON, %XX, control characters),
       // then remove them again: a key that looks encoded still matches, and an encoded or split one does too.
-      const redact = (t) => {
-        for (const x of secrets) t = t.replace(new RegExp(x.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&'), 'gi'), '<redacted>');
+      const redact = (t, list) => {
+        for (const x of list) t = t.replace(new RegExp(x.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&'), 'gi'), '<redacted>');
         return t;
       };
-      let text = redact(await r.text());
+      let text = redact(await r.text(), [key, key.trim()].filter((x) => x).sort((a, b) => b.length - a.length));
       for (let i = 0; i < 3; i++) {
         const before = text;
         text = text.replace(/\\\\+u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)))
@@ -102,7 +102,7 @@ async ([device, key, limits]) => {
           .replace(/%([0-9a-fA-F]{2})/g, (m, h) => (parseInt(h, 16) < 128 ? String.fromCharCode(parseInt(h, 16)) : m));
         if (text === before) break;
       }
-      text = redact(text.replace(/[\x00-\x1f]+/g, ''));
+      text = redact(text.replace(/[\x00-\x1f]+/g, ''), secrets);
       out.chat_error = text.slice(0, 400);
       return out;
     }
@@ -198,9 +198,12 @@ def _decode(text: str) -> str:
     return re.sub(r"[\x00-\x1f]+", "", text)
 
 
-def _scrub(text: str, *secrets) -> str:
-    """Clean the raw text, decode it, clean it again: a key that looks encoded still matches."""
-    return _clean(_decode(_clean(text, *secrets)), *secrets)
+def _scrub(text: str, device: str, key: str, *more) -> str:
+    """Remove the key as written, decode, then remove every form of the secrets.
+
+    The first pass takes the key only: the host removed from inside an encoded key would leave the key in pieces.
+    """
+    return _clean(_decode(_clean(text, key, key.strip())), *_secrets(device, key, *more))
 
 
 def _clean(text: str, *secrets) -> str:
@@ -241,7 +244,7 @@ def _measure(playwright, device: str, key: str, workdir: str, limits=(FIRST_EVEN
                         why = seen[0] if seen else "no console error; the flag was not set within 2 s"
                         res["module_script_error"] = _clean(why, *_secrets(device, key, workdir))[:300]
                     if res.get("chat_error"):
-                        res["chat_error"] = _scrub(res["chat_error"], *_secrets(device, key, workdir))[:400]
+                        res["chat_error"] = _scrub(res["chat_error"], device, key, workdir)[:400]
                     res.update(browser=name, page=page_name)
                     results.append(summarize(res))
                     ctx.close()
