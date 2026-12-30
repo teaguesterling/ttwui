@@ -4,12 +4,17 @@
 One file, Python standard library only (design 6.2). The page names the device in
 X-Ttwui-Target and sends the key in Authorization; both are forwarded and neither is kept.
 """
+import argparse
+import base64
+import binascii
+import hmac
 import http.client
 import ipaddress
 import json
 import mimetypes
 import os
 import re
+import ssl
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -58,6 +63,26 @@ def parse_target(value):
         if percent and not re.fullmatch(r"[A-Za-z0-9_.-]+", zone):
             raise BadTarget("bad IPv6 zone")
     return scheme, host, port
+
+
+def is_loopback(host):
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.split("%", 1)[0]).is_loopback
+    except ValueError:
+        return False
+
+
+def _page_password_ok(header, password):
+    """HTTP Basic with the right password; the user name is ignored (design 6.2)."""
+    if not header or not header.startswith("Basic "):
+        return False
+    try:
+        given = base64.b64decode(header[6:].strip(), validate=True).decode("utf-8").partition(":")[2]
+    except (binascii.Error, UnicodeDecodeError):
+        return False
+    return hmac.compare_digest(given.encode(), password.encode())
 
 
 def _log_path(path):
@@ -170,6 +195,15 @@ def make_handler():
         def _dispatch(self):
             path = urlsplit(self.path).path
             try:
+                password = self.server.password
+                if password:
+                    auth = self.headers.get("Authorization")
+                    if not _page_password_ok(auth, password):
+                        return self._json(401, {"error": "password_required"},
+                                          [("WWW-Authenticate", 'Basic realm="ttwui", charset="UTF-8"')])
+                    if path.startswith(PROXY_PREFIX):
+                        # the page password is for this server: it is never forwarded to a device
+                        del self.headers["Authorization"]
                 if path.startswith(PROXY_PREFIX):
                     return self._proxy()
                 if self.command not in ("GET", "HEAD"):
@@ -294,7 +328,15 @@ class Server(ThreadingHTTPServer):
 
 
 def make_server(web_dir, host="127.0.0.1", port=0, **options):
-    server = Server((host, port), make_handler())
+    handler = make_handler()
+    context = options.get("ssl_context")
+    if context:
+        handler.timeout = 60   # a client that stalls in the TLS handshake or the request does not hold a thread
+    server = Server((host, port), handler)
+    server.tls = bool(context)
+    if context:  # the handshake runs in the handler thread, not in the accept loop
+        server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+    server.password = options.get("password")
     server.web_dir = web_dir
     server.log_stream = options.get("log_stream") or sys.stderr
     server.log_lock = threading.Lock()
@@ -302,10 +344,60 @@ def make_server(web_dir, host="127.0.0.1", port=0, **options):
     return server
 
 
+def parse_args(argv):
+    p = argparse.ArgumentParser(prog="ttwui-serve", description="Serve the ttwui page and proxy to a device.")
+    p.add_argument("--host", default="127.0.0.1", help="listen address (default 127.0.0.1)")
+    p.add_argument("--port", type=int, default=8080)
+    p.add_argument("--web", default=os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "web"))
+    p.add_argument("--cert", help="TLS certificate file")
+    p.add_argument("--key-file", help="TLS private key file")
+    p.add_argument("--password-file", help="file whose first line is the page password")
+    return p.parse_args(argv)
+
+
+def server_from_args(argv):
+    """(server, None), or (None, exit code) after a message on stderr. Binds only when the flags pass."""
+    args = parse_args(argv)
+    missing = []
+    if not is_loopback(args.host):
+        missing = [f for f, v in (("--cert", args.cert), ("--key-file", args.key_file),
+                                  ("--password-file", args.password_file)) if not v]
+        if missing:
+            print("ttwui-serve: a listen address that is not loopback needs %s; missing: %s"
+                  % ("--cert, --key-file and --password-file", ", ".join(missing)), file=sys.stderr)
+            return None, 2
+    if bool(args.cert) != bool(args.key_file):
+        print("ttwui-serve: --cert and --key-file go together; missing: %s"
+              % ("--key-file" if args.cert else "--cert"), file=sys.stderr)
+        return None, 2
+    password = None
+    if args.password_file:
+        try:
+            with open(args.password_file, encoding="utf-8") as f:
+                password = f.readline().rstrip("\r\n")
+        except (OSError, UnicodeDecodeError):
+            print("ttwui-serve: cannot read --password-file", file=sys.stderr)
+            return None, 2
+        if not password:
+            print("ttwui-serve: --password-file has an empty first line", file=sys.stderr)
+            return None, 2
+    context = None
+    if args.cert:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        try:
+            context.load_cert_chain(args.cert, args.key_file)
+        except (OSError, ssl.SSLError):
+            print("ttwui-serve: cannot load --cert and --key-file", file=sys.stderr)
+            return None, 2
+    return make_server(args.web, args.host, args.port, password=password, ssl_context=context), None
+
+
 def main(argv):
-    web = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "web")
-    server = make_server(web, "127.0.0.1", 8080)
-    print("ttwui-serve on http://127.0.0.1:%d" % server.server_address[1], file=sys.stderr)
+    server, rc = server_from_args(argv)
+    if server is None:
+        return rc
+    print("ttwui-serve on %s://%s:%d" % ("https" if getattr(server, "tls", False) else "http",
+                                          server.server_address[0], server.server_address[1]), file=sys.stderr)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
