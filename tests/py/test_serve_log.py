@@ -104,10 +104,18 @@ def test_nothing_keeps_the_key(serve, stub):
     assert not _walk(serve.server.queue, KEY, set())
 
 
-def test_query_values_are_not_logged(serve, stub):
+def test_query_is_not_logged(serve, stub):
+    # a query token may be a secret with or without "=", so the whole query is dropped (names too)
     serve.request("GET", "/proxy/kitchen/api/v1/statistics/week_usage?start_date=2026-01-01&x=a%20b", _h(stub))
-    line = serve.log.getvalue().splitlines()[0]
-    assert "?start_date=&x=" in line and "2026-01-01" not in line and "a%20b" not in line
+    serve.request("GET", "/proxy/kitchen/v1/models?token=QVAL&sk-QKEY", _h(stub))
+    serve.request("GET", "/index.html?sk-STATIC-KEY", {})
+    lines = serve.log.getvalue().splitlines()
+    assert lines[0] == "GET kitchen /api/v1/statistics/week_usage 200 %s" % lines[0].split()[-1]
+    assert lines[1].startswith("GET kitchen /v1/models 200 ")
+    assert lines[2].startswith("GET - /index.html 200 ")
+    text = "\n".join(lines)
+    for secret in ("2026-01-01", "a%20b", "start_date", "QVAL", "sk-QKEY", "sk-STATIC-KEY", "?"):
+        assert secret not in text, secret
 
 
 def test_control_characters_do_not_forge_log_lines(serve):

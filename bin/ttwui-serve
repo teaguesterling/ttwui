@@ -14,6 +14,7 @@ import json
 import mimetypes
 import os
 import re
+import socket
 import ssl
 import sys
 import threading
@@ -27,6 +28,8 @@ UPSTREAM_TIMEOUT = 600
 CHUNK = 8192
 REDIRECTS = (301, 302, 303, 307, 308)
 MAX_HOPS = 3
+MAX_REQUEST_BODY = 1024 * 1024   # bytes of request body the proxy reads; chat bodies are small
+CLIENT_TIMEOUT = 60              # seconds a client may stall on the socket (plain http and https)
 QUEUED_PATH = "/v1/chat/completions"   # the only route that is queued; reads are not
 
 
@@ -76,21 +79,49 @@ def is_loopback(host):
 
 def _page_password_ok(header, password):
     """HTTP Basic with the right password; the user name is ignored (design 6.2)."""
-    if not header or not header.startswith("Basic "):
+    scheme, _, token = (header or "").partition(" ")
+    if scheme.lower() != "basic":
         return False
     try:
-        given = base64.b64decode(header[6:].strip(), validate=True).decode("utf-8").partition(":")[2]
+        given = base64.b64decode(token.strip(), validate=True).decode("utf-8").partition(":")[2]
     except (binascii.Error, UnicodeDecodeError):
         return False
     return hmac.compare_digest(given.encode(), password.encode())
 
 
 def _log_path(path):
-    """A path fit for the log: query values dropped, anything but printable ASCII shown as '?'."""
-    base, q, query = path.partition("?")
-    if q:
-        base += "?" + "&".join(p.partition("=")[0] + ("=" if "=" in p else "") for p in query.split("&"))
-    return re.sub(r"[^\x21-\x7e]", "?", base)
+    """A path fit for the log: the query is dropped whole (a token with no "=" may be a secret too);
+    anything but printable ASCII shows as '?'."""
+    return re.sub(r"[^\x21-\x7e]", "?", path.partition("?")[0])
+
+
+def _host_name(value):
+    """The Host header without its port, lower case, IPv6 without brackets; None when it is no host."""
+    if not value:
+        return None
+    value = value.strip().lower()
+    if value.startswith("["):
+        name, bracket, rest = value[1:].partition("]")
+        return name if bracket and (not rest or re.fullmatch(r":[0-9]{1,5}", rest)) else None
+    name, _, port = value.partition(":")
+    if port and not re.fullmatch(r"[0-9]{1,5}", port):
+        return None
+    return name or None
+
+
+def allowed_hosts(listen_host, extra=()):
+    """Host names this server answers to (DNS rebinding guard, design 6.2): the loopback names on a
+    loopback listen, the listen host (never a wildcard address), and every --allow-host name."""
+    names = {h.strip().lower().strip("[]") for h in extra}
+    if is_loopback(listen_host):
+        names |= {"localhost", "127.0.0.1", "::1"}
+    try:
+        wildcard = ipaddress.ip_address(listen_host.split("%", 1)[0]).is_unspecified
+    except ValueError:
+        wildcard = False
+    if listen_host and not wildcard:
+        names.add(listen_host.strip().lower().strip("[]"))
+    return names
 
 
 class Ticket:
@@ -195,6 +226,8 @@ def make_handler():
         def _dispatch(self):
             path = urlsplit(self.path).path
             try:
+                if _host_name(self.headers.get("Host")) not in self.server.allowed_hosts:
+                    return self._json(403, {"error": "bad_host"})   # before pages, proxy and password
                 password = self.server.password
                 if password:
                     auth = self.headers.get("Authorization")
@@ -224,13 +257,17 @@ def make_handler():
         def _static(self, path):
             root = os.path.realpath(self.server.web_dir)
             rel = unquote(path).lstrip("/") or "index.html"
-            full = os.path.realpath(os.path.join(root, rel))
-            if os.path.isdir(full):
-                full = os.path.join(full, "index.html")
-            if (full != root and not full.startswith(root + os.sep)) or not os.path.isfile(full):
+            try:
+                full = os.path.realpath(os.path.join(root, rel))
+                if os.path.isdir(full):
+                    full = os.path.join(full, "index.html")
+                inside = full == root or full.startswith(root + os.sep)
+                if not inside or not os.path.isfile(full):
+                    return self._json(404, {"error": "not_found"})
+                with open(full, "rb") as f:
+                    data = f.read()
+            except (ValueError, OSError):   # a NUL byte, a name too long, a file that vanished
                 return self._json(404, {"error": "not_found"})
-            with open(full, "rb") as f:
-                data = f.read()
             ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
             if ctype.startswith("text/") or ctype.endswith("javascript") or ctype.endswith("json"):
                 ctype += "; charset=utf-8"
@@ -255,7 +292,15 @@ def make_handler():
                 scheme, host, port = parse_target(self.headers.get("X-Ttwui-Target"))
             except BadTarget as e:
                 return self._json(400, {"error": "bad_target", "reason": str(e)})
-            length = int(self.headers.get("Content-Length") or 0)
+            raw_length = self.headers.get("Content-Length")
+            if raw_length is None:
+                length = 0
+            elif re.fullmatch(r"[0-9]{1,12}", raw_length):
+                length = int(raw_length)
+            else:
+                return self._json(400, {"error": "bad_content_length"})
+            if length > MAX_REQUEST_BODY:
+                return self._json(413, {"error": "body_too_large"})
             body = self.rfile.read(length) if length else None
             headers = {k: self.headers[k] for k in FORWARD_HEADERS if self.headers.get(k)}
             ticket = None
@@ -330,9 +375,12 @@ class Server(ThreadingHTTPServer):
 def make_server(web_dir, host="127.0.0.1", port=0, **options):
     handler = make_handler()
     context = options.get("ssl_context")
-    if context:
-        handler.timeout = 60   # a client that stalls in the TLS handshake or the request does not hold a thread
-    server = Server((host, port), handler)
+    handler.timeout = options.get("client_timeout", CLIENT_TIMEOUT)   # a stalled client frees its thread
+    cls = Server
+    if ":" in host:   # an IPv6 listen address (--host ::1)
+        cls = type("Server6", (Server,), {"address_family": socket.AF_INET6})
+    server = cls((host, port), handler)
+    server.allowed_hosts = allowed_hosts(host, options.get("allow_hosts") or ())
     server.tls = bool(context)
     if context:  # the handshake runs in the handler thread, not in the accept loop
         server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
@@ -352,6 +400,8 @@ def parse_args(argv):
     p.add_argument("--cert", help="TLS certificate file")
     p.add_argument("--key-file", help="TLS private key file")
     p.add_argument("--password-file", help="file whose first line is the page password")
+    p.add_argument("--allow-host", action="append", default=[], metavar="NAME",
+                   help="another Host name to answer to (repeatable); others get 403")
     return p.parse_args(argv)
 
 
@@ -389,15 +439,17 @@ def server_from_args(argv):
         except (OSError, ssl.SSLError):
             print("ttwui-serve: cannot load --cert and --key-file", file=sys.stderr)
             return None, 2
-    return make_server(args.web, args.host, args.port, password=password, ssl_context=context), None
+    return make_server(args.web, args.host, args.port, password=password, ssl_context=context,
+                       allow_hosts=args.allow_host), None
 
 
 def main(argv):
     server, rc = server_from_args(argv)
     if server is None:
         return rc
-    print("ttwui-serve on %s://%s:%d" % ("https" if getattr(server, "tls", False) else "http",
-                                          server.server_address[0], server.server_address[1]), file=sys.stderr)
+    host, port = server.server_address[:2]
+    print("ttwui-serve on %s://%s:%d" % ("https" if server.tls else "http",
+                                          "[%s]" % host if ":" in host else host, port), file=sys.stderr)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
