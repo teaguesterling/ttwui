@@ -39,11 +39,15 @@ def chat(stub, model, stream=False):
 
 def test_model_route_needs_key_and_has_cors(stub):
     st, h, b = call(stub, "/v1/models", key=None, headers={"Origin": "http://localhost:9"})
-    assert st == 401 and json.loads(b) == {"error": "missing_token"}
-    assert h["Access-Control-Allow-Origin"] == "http://localhost:9"
+    # as measured on the device: 401 body, ACAO "*" on actual responses
+    assert st == 401 and json.loads(b) == {"error": "unauthorized", "reason": "missing_token"}
+    assert h["Access-Control-Allow-Origin"] == "*"
+    assert "x-request-id" in h["Access-Control-Expose-Headers"]
+    st, _, b = call(stub, "/v1/models", key="wrong-key")
+    assert st == 401 and json.loads(b) == {"error": "auth_failed"}
     st, h, b = call(stub, "/v1/models", headers={"Origin": "http://localhost:9"})
     assert st == 200
-    assert h["Access-Control-Allow-Origin"] == "http://localhost:9"
+    assert h["Access-Control-Allow-Origin"] == "*"
     assert h["Access-Control-Allow-Credentials"] == "true"
     assert json.loads(b)["data"][0]["id"] in MODELS
 
@@ -53,8 +57,10 @@ def test_preflight_allows_authorization(stub):
                     headers={"Origin": "http://localhost:9", "Access-Control-Request-Method": "POST"})
     assert st == 200
     assert h["Access-Control-Allow-Headers"] == "authorization,content-type"
-    for m in ("GET", "POST", "OPTIONS"):
-        assert m in h["Access-Control-Allow-Methods"]
+    # the preflight echoes the Origin (also "null"), as measured
+    assert h["Access-Control-Allow-Origin"] == "http://localhost:9"
+    assert h["Access-Control-Allow-Methods"] == "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT"
+    assert h["Access-Control-Max-Age"] == "600" and h["Vary"] == "Origin"
 
 
 def test_system_route_has_no_cors_and_options_404(stub):

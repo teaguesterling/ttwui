@@ -1,5 +1,23 @@
 """Stub device for tests. Shapes follow the ttt device client and the Tiiny
-device API; there is no real device behind it, and the key is fake."""
+device API; there is no real device behind it, and the key is fake.
+
+Rows run against this stub prove the harness, not the device. Differences from
+the device as measured (the 2026-12-29 browser reach measurement):
+
+| What | Device | Stub |
+|---|---|---|
+| Streaming POST /v1/chat/completions | never measured (inferred to be SSE) | SSE with CORS headers; the stub's own assumption |
+| Vary: Origin on actual responses | not recorded | absent (set on the preflight only) |
+| /api/v1/sys/storage, /api/services | need a key (401, no CORS) | storage answers 200 with no key; /api/services is 404 |
+| /statistics/week_usage | not measured for a key | no key check |
+| OPTIONS on a system route | 404 or 401 | 404 |
+| device_info | 11 fields | one field (no device id, on purpose) |
+| HTTP version | HTTP/1.1 behind nginx (inferred) | HTTP/1.0, Connection: close |
+| CORS route match | /v1/* and /api/v1/models/* | prefix match: /api/v1/modelsX also counts |
+
+Aligned to the measurement: ACAO "*" on actual responses, the preflight echoes
+the Origin with the measured Allow-Methods, Max-Age and Vary, and both 401 bodies.
+"""
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,6 +28,8 @@ TURBO = "Qwen/Qwen3.6-35B-A3B-Turbo"
 GEMMA = "google/gemma-4-26B-A4B-it"
 MODELS = [TURBO, GEMMA, "big/model-x", "cut/model", "empty/model", "trunc/model", "err/model"]
 RUNNING = [TURBO]
+EXPOSE = ("x-tiiny-trace-id, x-request-id, request-id, x-token-usage, Content-Disposition, "
+          "X-Content-SHA256, Retry-After")
 
 
 def _is_model_route(path):
@@ -46,8 +66,9 @@ class StubDevice:
             def _cors(self):
                 origin = self.headers.get("Origin")
                 if origin and _is_model_route(urlsplit(self.path).path):
-                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Access-Control-Allow-Origin", "*")
                     self.send_header("Access-Control-Allow-Credentials", "true")
+                    self.send_header("Access-Control-Expose-Headers", EXPOSE)
 
             def _read_body(self):
                 n = int(self.headers.get("Content-Length") or 0)
@@ -70,8 +91,12 @@ class StubDevice:
                 self.send_response(200)
                 self.send_header("Content-Length", "0")
                 self.send_header("Access-Control-Allow-Headers", "authorization,content-type")
-                self.send_header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
-                self._cors()
+                self.send_header("Access-Control-Allow-Methods", "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT")
+                self.send_header("Access-Control-Max-Age", "600")
+                self.send_header("Vary", "Origin")
+                origin = self.headers.get("Origin")
+                if origin:
+                    self.send_header("Access-Control-Allow-Origin", origin)
                 self.end_headers()
 
             def do_GET(self):
@@ -99,9 +124,9 @@ class StubDevice:
                     return self._send(200, {"2026-01-01": {TURBO: {
                         "request_count": 3, "prompt_tokens": 30, "completion_tokens": 60}}})
                 if _is_model_route(path) and auth != "Bearer " + KEY and not auth:
-                    return self._send(401, {"error": "missing_token"})
+                    return self._send(401, {"error": "unauthorized", "reason": "missing_token"})
                 if _is_model_route(path) and auth != "Bearer " + KEY:
-                    return self._send(401, {"error": "invalid_token"})
+                    return self._send(401, {"error": "auth_failed"})
                 if path == "/api/v1/models":
                     return self._send(307, b"", extra=[("Location", "/api/v1/models/")])
                 if path == "/v1/models":

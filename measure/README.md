@@ -1,7 +1,7 @@
 # Browser reach measurement
 
-`reach.py` measures what a browser page can do against one device. It runs
-Chromium and Firefox, each on a `file://` page and an `http://localhost` page.
+`reach.py` measures what a browser page can do against one device, in Chromium
+and Firefox, on a `file://` page and an `http://localhost` page.
 
 Set two variables, then run `python3 measure/reach.py`:
 
@@ -11,6 +11,8 @@ Set two variables, then run `python3 measure/reach.py`:
 It prints one JSON line per case: `browser`, `page`, `secure_context`,
 `crypto_subtle`, `module_script_loads`, `module_script_error` (why it did not load, or null), `chat_status`, `sse_first_event`.
 The address and key never appear in the output, in a file, or in the page source.
+
+Rows run on the stub prove the harness, not the device.
 
 Run only by the person the lead names; the executor of this plan runs it against the stub only.
 
