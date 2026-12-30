@@ -1,0 +1,177 @@
+"""Stub device for tests. Shapes follow the ttt device client and the Tiiny
+device API; there is no real device behind it, and the key is fake."""
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, quote, unquote, urlsplit
+
+KEY = "test-key-kitchen-0000"
+TURBO = "Qwen/Qwen3.6-35B-A3B-Turbo"
+GEMMA = "google/gemma-4-26B-A4B-it"
+MODELS = [TURBO, GEMMA, "big/model-x", "cut/model", "empty/model", "trunc/model", "err/model"]
+RUNNING = [TURBO]
+
+
+def _is_model_route(path):
+    return path.startswith("/v1/") or path.startswith("/api/v1/models")
+
+
+class StubDevice:
+    def __init__(self):
+        self.requests = []
+        self.last_auth = None
+        self._slow = threading.Event()
+        self._server = None
+
+    def start(self):
+        stub = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            # -- helpers
+            def _send(self, status, body=b"", ctype="application/json", extra=()):
+                if not isinstance(body, bytes):
+                    body = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(body)))
+                for k, v in extra:
+                    self.send_header(k, v)
+                self._cors()
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _cors(self):
+                origin = self.headers.get("Origin")
+                if origin and _is_model_route(urlsplit(self.path).path):
+                    self.send_header("Access-Control-Allow-Origin", origin)
+                    self.send_header("Access-Control-Allow-Credentials", "true")
+
+            def _read_body(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                return self.rfile.read(n) if n else b""
+
+            def _log(self, body):
+                auth = self.headers.get("Authorization")
+                stub.last_auth = auth
+                stub.requests.append({"method": self.command, "path": self.path,
+                                      "had_auth": bool(auth), "body_len": len(body)})
+                return auth
+
+            # -- dispatch
+            def do_OPTIONS(self):
+                body = self._read_body()
+                self._log(body)
+                path = urlsplit(self.path).path
+                if not _is_model_route(path):
+                    return self._send(404, {"error": "not_found"})
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.send_header("Access-Control-Allow-Headers", "authorization,content-type")
+                self.send_header("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
+                self._cors()
+                self.end_headers()
+
+            def do_GET(self):
+                self._handle()
+
+            def do_POST(self):
+                self._handle()
+
+            def _handle(self):
+                body = self._read_body()
+                auth = self._log(body)
+                parts = urlsplit(self.path)
+                path, query = parts.path, parse_qs(parts.query)
+                if path == "/__test/redirect":
+                    return self._send(302, b"", extra=[("Location", query["to"][0])])
+                if path == "/__test/slow":
+                    stub._slow.wait(30)
+                    return self._send(200, {"ok": True})
+                if path == "/api/v1/sys/device_info":
+                    return self._send(200, {"data": {"model": "stub"}})
+                if path == "/api/v1/sys/storage":
+                    return self._send(200, {"data": {"total_bytes": 1000, "used_bytes": 400,
+                                                     "remaining_bytes": 600}})
+                if path == "/api/v1/statistics/week_usage":
+                    return self._send(200, {"2026-01-01": {TURBO: {
+                        "request_count": 3, "prompt_tokens": 30, "completion_tokens": 60}}})
+                if _is_model_route(path) and auth != "Bearer " + KEY and not auth:
+                    return self._send(401, {"error": "missing_token"})
+                if _is_model_route(path) and auth != "Bearer " + KEY:
+                    return self._send(401, {"error": "invalid_token"})
+                if path == "/api/v1/models":
+                    return self._send(307, b"", extra=[("Location", "/api/v1/models/")])
+                if path == "/v1/models":
+                    return self._send(200, {"object": "list", "data": [{"id": m} for m in MODELS]})
+                if path == "/api/v1/models/":
+                    return self._send(200, {"models": [{"model_id": m, "installed": True} for m in MODELS]})
+                if path == "/api/v1/models/running":
+                    return self._send(200, {"running": RUNNING, "instances": {"running": [
+                        {"model_id": m, "npu_usage": 0.5, "status": "running"} for m in RUNNING]}})
+                if path.startswith("/api/v1/models/"):
+                    rest = path[len("/api/v1/models/"):]
+                    mid, _, action = rest.rpartition("/")
+                    mid = unquote(mid)
+                    if action == "unload_candidate" and self.command == "GET":
+                        need = mid == "big/model-x"
+                        out = {"unload_required": need, "npu_required": 0.6,
+                               "npu_available": 0.3 if need else 0.9,
+                               "candidate": {"model_id": GEMMA} if need else None,
+                               "target_model": {"npu_usage": 0.6}}
+                        return self._send(200, out)
+                    if action == "start" and self.command == "POST":
+                        return self._send(200, {"status": "starting", "model_id": mid})
+                    return self._send(404, {"error": "not_found"})
+                if path == "/v1/chat/completions" and self.command == "POST":
+                    return self._chat(json.loads(body or b"{}"))
+                return self._send(404, {"error": "not_found"})
+
+            def _chat(self, req):
+                model = req.get("model")
+                if not req.get("stream"):
+                    msg = {"role": "assistant", "content": "hi"}
+                    finish = "stop"
+                    if model == "cut/model":
+                        finish = "length"
+                    if model == "empty/model":
+                        msg = {"role": "assistant", "reasoning_content": "thinking only"}
+                    return self._send(200, {"choices": [{"message": msg, "finish_reason": finish}]})
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self._cors()
+                self.end_headers()
+                self.close_connection = True
+
+                def ev(delta, finish=None):
+                    d = {"choices": [{"delta": delta, "finish_reason": finish}]}
+                    self.wfile.write(("data: %s\n\n" % json.dumps(d)).encode())
+                    self.wfile.flush()
+
+                ev({"content": "hi"})
+                if model == "err/model":
+                    self.wfile.write(b'event: error\ndata: {"error":"stub_error"}\n\n')
+                elif model == "trunc/model":
+                    ev({"content": " there"})
+                else:
+                    ev({"content": " there"}, "length" if model == "cut/model" else "stop")
+                    self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server.daemon_threads = True
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        return "127.0.0.1:%d" % self._server.server_address[1]
+
+    def stop(self):
+        self._slow.set()
+        if self._server:
+            self._server.shutdown()
+            self._server.server_close()
+
+    def release_slow(self):
+        self._slow.set()
