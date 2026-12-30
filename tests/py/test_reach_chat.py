@@ -14,11 +14,11 @@ from measure import reach  # noqa: E402
 from tests.stub_device import GEMMA, KEY, TURBO  # noqa: E402
 
 
-def measure(stub, limits=(120000, 300000)):
+def measure(stub, limits=(120000, 300000), key=KEY):
     work = tempfile.mkdtemp()
     try:
         with sync_playwright() as p:
-            return reach._measure(p, stub.addr, KEY, work, limits=limits)
+            return reach._measure(p, stub.addr, key, work, limits=limits)
     finally:
         stub.release_slow()
 
@@ -104,3 +104,93 @@ def test_bare_host_in_the_error_body_is_removed(stub):
     stub.chat_error_body = "bare %s here, key %s" % (host, KEY)
     rows = measure(stub)
     assert all(r["chat_error"] == "bare <redacted> here, key <redacted>" for r in rows)
+
+
+def _u(text):
+    return "".join("\\u%04x" % ord(c) for c in text)
+
+
+def test_escaped_and_encoded_forms_of_the_host_and_key_are_removed(stub):
+    host = stub.addr.split(":")[0]
+    forms = {
+        "json unicode host": ('{"e":"host %s"}' % host.replace(".", "\\u002e"), '{"e":"host <redacted>"}'),
+        "json slashes": ('{"u":"http:\\/\\/%s\\/v1"}' % stub.addr, '{"u":"http://<redacted>/v1"}'),
+        "json unicode key": ('{"k":"%s"}' % _u(KEY), '{"k":"<redacted>"}'),
+        "url host": ("h=" + host.replace(".", "%2E"), "h=<redacted>"),
+        "url key": ("k=" + KEY.replace("-", "%2D"), "k=<redacted>"),
+        "key split by a newline": ("key: " + KEY[:5] + "\n" + KEY[5:], "key: <redacted>"),
+        "encoded twice": ("h=" + host.replace(".", "%252E"), "h=<redacted>"),
+    }
+    for name, (body, want) in forms.items():
+        stub.chat_error_body = body
+        rows = measure(stub)
+        assert all(r["chat_error"] == want for r in rows), (name, [r["chat_error"] for r in rows])
+
+
+def test_no_flag_anywhere_drops_service_models_like_ttt(stub):
+    stub.running = ["bge/embed-model", GEMMA]
+    stub.model_entries = [{"id": "bge/embed-model"}, {"id": GEMMA}]
+    measure(stub)
+    assert set(stub.chat_models) == {GEMMA}
+
+
+def test_with_the_flag_somewhere_only_true_counts(stub):
+    stub.running = [TURBO, GEMMA]
+    stub.model_entries = [{"id": TURBO}, {"id": GEMMA, "supports_chat": True}]
+    measure(stub)
+    assert set(stub.chat_models) == {GEMMA}
+    stub.chat_models.clear()
+    stub.running = [TURBO]
+    rows = measure(stub)
+    assert stub.chat_models == []
+    assert all(r["chat_note"] == "no running model is listed by /v1/models; no chat POST sent" for r in rows)
+
+
+def test_only_running_model_flagged_no_chat_gets_no_post(stub):
+    stub.running = [GEMMA]
+    stub.model_entries = [{"id": GEMMA, "supports_chat": False}]
+    rows = measure(stub)
+    assert stub.chat_models == []
+    assert not [r for r in stub.requests if r["method"] == "POST"]
+    assert all(r["chat_note"] == "no running model is listed by /v1/models; no chat POST sent" for r in rows)
+
+
+def test_failed_model_list_gets_no_post(stub):
+    stub.models_fail = True
+    rows = measure(stub)
+    assert stub.chat_models == []
+    assert not [r for r in stub.requests if r["method"] == "POST"]
+    assert all(r["chat_status"] is None and r["chat_note"] == "model list unavailable; no chat POST sent"
+               for r in rows)
+
+
+@pytest.fixture
+def page_only(monkeypatch):
+    """The Python clean and decode off, so only the page's own redaction is tested."""
+    monkeypatch.setattr(reach, "_clean", lambda text, *a: text)
+    monkeypatch.setattr(reach, "_decode", lambda text: text)
+
+
+def test_page_alone_removes_the_key_in_any_case(stub, page_only):
+    stub.chat_error_body = "k=" + KEY.upper()
+    assert all(r["chat_error"] == "k=<redacted>" for r in measure(stub))
+
+
+def test_page_alone_removes_the_bare_host(stub, page_only):
+    stub.chat_error_body = "at " + stub.addr.split(":")[0] + " only"
+    assert all(r["chat_error"] == "at <redacted> only" for r in measure(stub))
+
+
+def test_page_alone_removes_the_trimmed_key(stub, page_only):
+    stub.chat_error_body = "k=" + KEY
+    assert all(r["chat_error"] == "k=<redacted>" for r in measure(stub, key=KEY + " "))
+
+
+def test_page_alone_removes_the_longer_form_first(stub, page_only):
+    stub.chat_error_body = "at " + stub.addr
+    assert all(r["chat_error"] == "at <redacted>" for r in measure(stub))
+
+
+def test_page_alone_removes_encoded_forms(stub, page_only):
+    stub.chat_error_body = "h=" + stub.addr.split(":")[0].replace(".", "%2E") + " k=" + _u(KEY)
+    assert all(r["chat_error"] == "h=<redacted> k=<redacted>" for r in measure(stub))

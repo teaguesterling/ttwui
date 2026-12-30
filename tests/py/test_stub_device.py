@@ -206,3 +206,8 @@ def test_model_entries_and_chat_error_body_aids(stub):
     stub.chat_error_body = "nope"
     st, _, b = chat(stub, "a/b")
     assert st == 400 and b == b"nope" and stub.chat_models == ["a/b"]
+
+
+def test_models_fail_aid(stub):
+    stub.models_fail = True
+    assert call(stub, "/v1/models")[0] == 500

@@ -213,3 +213,29 @@ def test_clean_takes_out_the_bare_host_in_any_case_and_the_trimmed_key():
     assert out == "Saw <redacted> and <redacted>, key <redacted>"
     v6 = reach._clean("at ::1 and [::1]:80", *reach._secrets("[::1]:80", KEY))
     assert "::1" not in v6
+
+
+def test_decode_gives_the_plain_text_of_json_and_url_forms():
+    assert reach._decode("a\\u002eb\\/c%2Ed%252Ee") == "a.b/c.d.e"
+    assert reach._decode("ke\ny") == "key"
+    assert reach._decode("100% sure %zz") == "100% sure %zz"
+
+
+def test_python_decodes_before_it_cleans_the_error_text(tmp_path):
+    # a page that missed an encoded form: Python still removes it
+    device = "127.0.0.1:9"
+    seen = {}
+
+    class Page(_FakePage):
+        def evaluate(self, js, args):
+            res = super().evaluate(js, args)
+            res["chat_error"] = "h=127%2E0%2E0%2E1 k=" + "".join("\\u%04x" % ord(c) for c in KEY) + " ke\ny"
+            return res
+
+    class Fake(_Fake):
+        def new_page(self):
+            return Page(self.device, self.module_ok, self.workdir, self.quiet)
+
+    fake = type("P", (), {"chromium": Fake(device, True, str(tmp_path)), "firefox": Fake(device, True, str(tmp_path))})
+    rows = reach._measure(fake, device, KEY, str(tmp_path))
+    assert all(r["chat_error"] == "h=<redacted> k=<redacted> key" for r in rows)

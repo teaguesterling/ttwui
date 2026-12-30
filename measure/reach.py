@@ -62,8 +62,14 @@ async ([device, key, limits]) => {
       out.chat_note = 'model list unavailable; no chat POST sent';
       return out;
     }
-    const usable = listed.filter((m) => running.includes(m.id) && m.supports_chat !== false);
-    const pick = usable.find((m) => m.supports_chat === true) || usable[0];
+    // TTt's rule (tiinylib.py chat_models): with the flag on any entry only supports_chat counts;
+    // with no flag anywhere (older firmware) service models are dropped by name and type.
+    const hasFlag = listed.some((m) => 'supports_chat' in m);
+    const service = /embed|rerank|asr|whisper|parakeet|tts|supertonic|kokoro|voxcpm|vibevoice|omnivoice|songgeneration|ace-step|foundation-1|z-image|qwen-image|flux|hidream|ernie-image|hunyuan3d|trellis|vllm-sr\\/d3/i;
+    const skipType = /^(text embedding|text-to-speech|asr|text reranking|music generation)/i;
+    const chatty = (m) => (hasFlag ? !!m.supports_chat : !service.test(m.id) && !skipType.test(m.type || ''));
+    const usable = listed.filter((m) => running.includes(m.id) && chatty(m));
+    const pick = usable[0];
     if (!pick) {
       out.chat_note = 'no running model is listed by /v1/models; no chat POST sent';
       return out;
@@ -82,9 +88,18 @@ async ([device, key, limits]) => {
       const host = new URL(base).hostname;
       const secrets = [key, key.trim(), device, host, host.replace(/^\\[|\\]$/g, '')]
         .filter((x) => x).sort((a, b) => b.length - a.length);
+      // Plain text first (JSON escapes, %XX, control characters), so an encoded or split secret matches.
       let text = await r.text();
+      for (let i = 0; i < 3; i++) {
+        const before = text;
+        text = text.replace(/\\\\u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)))
+          .replace(/\\\\([\\/nrtbf])/g, (m, c) => (c === '/' ? '/' : ''))
+          .replace(/%([0-9a-fA-F]{2})/g, (m, h) => (parseInt(h, 16) < 128 ? String.fromCharCode(parseInt(h, 16)) : m));
+        if (text === before) break;
+      }
+      text = text.replace(/[\x00-\x1f]+/g, '');
       for (const x of secrets) text = text.replace(new RegExp(x.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&'), 'gi'), '<redacted>');
-      out.chat_error = text.replace(/[\\x00-\\x1f]+/g, ' ').slice(0, 400);
+      out.chat_error = text.slice(0, 400);
       return out;
     }
     const reader = r.body.getReader();
@@ -166,6 +181,19 @@ def _secrets(device: str, key: str, *more) -> list:
     return [s for s in (*more, key, key.strip(), device, host) if s]
 
 
+def _decode(text: str) -> str:
+    """The plain text of JSON escapes (\\uXXXX, \\/, \\n) and %XX forms, with control characters
+    dropped, so an encoded or split secret can be matched. Same steps as the page."""
+    for _ in range(3):
+        before = text
+        text = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), text)
+        text = re.sub(r"\\([/nrtbf])", lambda m: "/" if m[1] == "/" else "", text)
+        text = re.sub(r"%([0-9a-fA-F]{2})", lambda m: chr(int(m[1], 16)) if int(m[1], 16) < 128 else m[0], text)
+        if text == before:
+            break
+    return re.sub(r"[\x00-\x1f]+", "", text)
+
+
 def _clean(text: str, *secrets) -> str:
     """Replace each secret, longest first and in any case, so a longer form is not left half-cut."""
     for secret in sorted({s for s in secrets if s}, key=len, reverse=True):
@@ -204,7 +232,7 @@ def _measure(playwright, device: str, key: str, workdir: str, limits=(FIRST_EVEN
                         why = seen[0] if seen else "no console error; the flag was not set within 2 s"
                         res["module_script_error"] = _clean(why, *_secrets(device, key, workdir))[:300]
                     if res.get("chat_error"):
-                        res["chat_error"] = _clean(res["chat_error"], *_secrets(device, key, workdir))[:400]
+                        res["chat_error"] = _clean(_decode(res["chat_error"]), *_secrets(device, key, workdir))[:400]
                     res.update(browser=name, page=page_name)
                     results.append(summarize(res))
                     ctx.close()

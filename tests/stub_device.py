@@ -43,6 +43,7 @@ class StubDevice:
         self.running = list(RUNNING)   # test aid: what /models/running reports
         self.chat_models = []          # test aid: the model of each chat POST (never the key)
         self.model_entries = None      # test aid: the /v1/models data (dicts); None: every model, bare id
+        self.models_fail = False       # test aid: /v1/models answers 500
         self.chat_error_body = None    # test aid: a chat POST answers 400 with this text
         self.hang_running = False      # test aid: /models/running blocks until release_slow()
         self.last_auth = None
@@ -135,6 +136,8 @@ class StubDevice:
                     return self._send(401, {"error": "auth_failed"})
                 if path == "/api/v1/models":
                     return self._send(307, b"", extra=[("Location", "/api/v1/models/")])
+                if path == "/v1/models" and stub.models_fail:
+                    return self._send(500, {"error": "internal"})
                 if path == "/v1/models":
                     return self._send(200, {"object": "list", "data": stub.model_entries or [{"id": m} for m in MODELS]})
                 if path == "/api/v1/models/":
