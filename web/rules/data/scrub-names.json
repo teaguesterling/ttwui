@@ -1,0 +1,20 @@
+{
+  "patterns": [
+    "TIINY_AUTH_KEY",
+    "*KEY*",
+    "*TOKEN*",
+    "*SECRET*",
+    "*PASSW*",
+    "*PWD*",
+    "*PASSPHRASE*",
+    "*CREDENTIAL*",
+    "*COOKIE*",
+    "*AUTHORIZATION*",
+    "*BEARER*",
+    "*_DSN",
+    "*WEBHOOK*"
+  ],
+  "ownPrefixes": ["TTT_", "TL_"],
+  "min": 8,
+  "source": "TTt 8bb899e bin/tiinylib.py SECRET_NAMES"
+}

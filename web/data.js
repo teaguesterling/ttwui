@@ -296,5 +296,27 @@ globalThis.ttwui.data = {
     },
     "source": "TTt 8bb899e bin/tiinylib.py"
   },
-  "scrubNames": null
+  "scrubNames": {
+    "min": 8,
+    "ownPrefixes": [
+      "TTT_",
+      "TL_"
+    ],
+    "patterns": [
+      "TIINY_AUTH_KEY",
+      "*KEY*",
+      "*TOKEN*",
+      "*SECRET*",
+      "*PASSW*",
+      "*PWD*",
+      "*PASSPHRASE*",
+      "*CREDENTIAL*",
+      "*COOKIE*",
+      "*AUTHORIZATION*",
+      "*BEARER*",
+      "*_DSN",
+      "*WEBHOOK*"
+    ],
+    "source": "TTt 8bb899e bin/tiinylib.py SECRET_NAMES"
+  }
 };
