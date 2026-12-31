@@ -221,3 +221,32 @@ def test_after_unlock_connect_src_is_self_the_serve_base_and_the_saved_origins_a
     session.page.evaluate("fetch(%r, {mode: 'no-cors'}).catch(() => 0)" % (session.device_url + "/v1/models"))
     time.sleep(1)
     assert [v for v in session.violations_seen()[before:] if v["d"].startswith("connect-src")] == []
+
+
+def test_a_failing_origins_read_after_the_store_opens_tightens_to_nothing_locks_the_store_and_shows_an_error(session):
+    session.goto()
+    session.first_run()
+    session.page.reload()
+    session.page.wait_for_selector("#un-pass")
+    session.page.evaluate("""() => {
+      window.__locked = 0;
+      const open = ttwui.state.store.openState;
+      ttwui.state.store.openState = async function () {
+        const st = await open.apply(this, arguments);
+        const lock = st.lock;
+        st.lock = function () { window.__locked += 1; return lock.apply(this, arguments); };
+        st.origins = async function () { throw new Error('malformed meta/origins'); };
+        return st;
+      };
+    }""")
+    session.page.fill("#un-pass", PASSPHRASE)
+    session.page.click("#un-go")
+    session.page.wait_for_selector("#origins-error", timeout=30000)
+    assert session.page.locator("#thread").count() == 0
+    assert session.page.evaluate("window.__locked") >= 1, "the open store was left open"
+    sources = [m for m in _policies(session.page) if m.startswith("connect-src")]
+    assert sources and sources[-1] == "connect-src 'self'", _policies(session.page)
+    before = len(session.violations_seen())
+    session.page.evaluate("fetch(%r, {mode: 'no-cors'}).catch(() => 0)" % (session.device_url + "/v1/models"))
+    time.sleep(1)
+    assert [v for v in session.violations_seen()[before:] if v["d"].startswith("connect-src")], "the policy was not tightened"

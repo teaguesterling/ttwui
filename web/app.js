@@ -44,13 +44,16 @@
         openState: async function (p) {
           var st = await store.openState({ provider: provider, password: p });
           // Only the sealed origins document is read here; no backends/<id> document is opened before tighten.
-          var origins = await st.origins();
-          if (origins === null && await st.hasBackends()) {   // devices without their origins: never rebuild them from the keys
+          // Any failure after the store is open (a missing or malformed document) tightens to nothing and locks the store.
+          try {
+            var origins = await st.origins();
+            if (origins === null && await st.hasBackends()) throw new Error('the origins document is missing');   // never rebuilt from the keys
+            ns.csp.tighten(origins || []);
+          } catch (e) {
             ns.csp.tighten([]);
             st.lock();
-            throw Object.assign(new Error('the origins document is missing'), { code: 'origins-missing' });
+            throw Object.assign(new Error('the origins document cannot be used'), { code: 'origins-missing' });
           }
-          ns.csp.tighten(origins || []);
           return st;
         },
         onDone: async function (st) {

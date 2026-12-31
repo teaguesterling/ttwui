@@ -9,8 +9,8 @@ const KEY = 'test-key-kitchen-0000';
 const PASS = 'zxqjwvkp-test';          // fake passphrase, not on the block list
 const SCRIPTS = ['data.js', 'state/blocklist.js', 'state/utote.classic.js', 'state/store.js'];
 
-// The collections in which the account id and the Secret Key must never appear (CISO condition 1).
-// A CISO ruling on the library's own `keyring` record changes this list, nothing else.
+// The collections in which the account id and the Secret Key must never appear (security condition 1).
+// A security review on the library's own `keyring` record changes this list, nothing else.
 const CONDITION_1_COLLECTIONS = ['backends', 'threads', 'roles'];
 
 function boot() {
@@ -110,7 +110,7 @@ test('lock, then get fails until the passphrase opens the store again', async ()
   assert.equal((await s2.backends.get('kitchen')).key, KEY);
 });
 
-test('create:true sets the store up before the first backend put; a store that was never set up refuses to open (C11)', async () => {
+test('create:true sets the store up before the first backend put; a store that was never set up refuses to open (First run order)', async () => {
   const b = boot();
   await assert.rejects(b.store.openState({ provider: b.provider, password: PASS }), (e) => e.code === 'not-set-up');
   assert.equal(await b.store.hasAccount(b.provider), false);
@@ -122,7 +122,7 @@ test('create:true sets the store up before the first backend put; a store that w
   await assert.rejects(b.store.openState({ provider: b.provider, password: PASS, create: true }), (e) => e.code === 'already-set-up');
 });
 
-test('the manifest has exactly the collections backends, threads, roles, meta and the keyring (C12, revised twice)', () => {
+test('the manifest has exactly the collections backends, threads, roles, meta and the keyring (collections rule, revised twice)', () => {
   const t = loadScripts(['data.js']);
   assert.deepEqual(Object.keys(t.data.manifest.needs.docs).sort(), ['backends', 'keyring', 'meta', 'roles', 'threads']);
   assert.equal(t.data.manifest.needs.docs.roles.sealed, false);
@@ -176,7 +176,7 @@ test('eraseAll empties every collection with no passphrase, the old passphrase o
   } finally { delete globalThis.localStorage; }
 });
 
-// --- passphrase rules (owner: minimum 8 plus a block list; CISO conditions 3) ---
+// --- passphrase rules (owner: minimum 8 plus a block list; security condition 3) ---
 
 test('checkPassphrase refuses 7 characters and accepts 8; the refusal does not hold the passphrase', () => {
   const { store } = boot();
@@ -249,7 +249,7 @@ test('the block list is a data file with a NOTICE that names the source and the 
   assert.match(notice, /[0-9a-f]{40}/);
 });
 
-// --- Secret Key and account id (CISO conditions 1 and 4) ---
+// --- Secret Key and account id (security condition 1 and 4) ---
 
 test('condition 1: the account id and the Secret Key stay in kv; they are in no sealed collection and in no request body or header', async () => {
   const requests = [];
@@ -276,7 +276,7 @@ test('condition 1: the account id and the Secret Key stay in kv; they are in no 
   // (b) the Secret Key is in the clear in no stored document at all (the keyring holds it only sealed)
   for (const r of rows) assert.ok(!JSON.stringify(r.body).includes(secret), r.collection);
   // (c) it never left the page: the Secret Key is in no request at all (URL, body or header), and the account id is in no
-  // body or header of a request to a collection of the condition (it is in URL paths of the keyring, by design: CISO ruling)
+  // body or header of a request to a collection of the condition (it is in URL paths of the keyring, by design: security review)
   // The kv write of the account id and the Secret Key is the page's own unsealed copy, in this browser (the design); it is the one
   // request that holds them, and it goes to the in-page provider, not to a network.
   const kvWrites = requests.filter((q) => q.url.includes('/kv/'));
@@ -305,7 +305,7 @@ test('condition 4: the account id and the Secret Key come from crypto.getRandomV
   assert.equal(mathCalls, 0);
 });
 
-test('condition 4: no Math.random in web/; the two allowed files hold one use each, the retry delay (CISO ruling)', () => {
+test('condition 4: no Math.random in web/; the two allowed files hold one use each, the retry delay (security review)', () => {
   const ALLOWED = { 'state/src/adapter.js': 721, 'state/utote.classic.js': 729 };
   const hits = [];
   (function walk(dir) {

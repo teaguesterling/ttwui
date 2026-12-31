@@ -40,7 +40,7 @@ The passphrase is NFKC-normalised and trimmed before use (`typedPassword`, line 
 - The Secret Key is 20 random bytes from `crypto.getRandomValues` (line 33). The account id is 16 (line 72). `setUp` calls `makeSecretKey` at line 485, and `newAccountId` as the default of `account` in its signature at line 477.
 - `Math.random` appears once in the copies: `adapter.js:721`, the jitter of a retry delay. It makes no key, id or secret. `tests/js/state.test.mjs` pins that this is the only use.
 
-## What ttwui adds on top (lead defaults, the owner may veto; CISO conditions)
+## What ttwui adds on top (lead defaults, the owner may veto; security conditions)
 
 - The account id and the Secret Key that `setUp` makes are kept unsealed in `kv`; the person types only the passphrase. No emergency kit in version one.
 - `setUp` also writes a sealed copy of the Secret Key in the `keyring` collection (the ring of a version 2 account, set up by `setUp`, `unlock.js:477-492`). That is the library's own record. It is sealed under keys that need the passphrase and the Secret Key.

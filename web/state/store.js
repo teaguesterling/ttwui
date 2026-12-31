@@ -19,7 +19,7 @@
   // The same text the key derivation uses: NFKC, then trim (utote unlock.js, typedPassword).
   function typedText(p) { return typeof p === 'string' ? p.normalize('NFKC').trim() : ''; }
 
-  // Owner ruling: 8 characters at least, counted on the typed text, and not one of the 1000 most common passwords.
+  // Owner decision: 8 characters at least, counted on the typed text, and not one of the 1000 most common passwords.
   // The messages never hold the passphrase. The list is a screen, not a guarantee.
   function checkPassphrase(p) {
     var typed = typedText(p);
