@@ -81,7 +81,8 @@ def build_calls(method, stub_addr, serve_origin):
     for name, (verb, path, keyed, body) in ROUTES.items():
         headers = {}
         if keyed:
-            headers["Authorization"] = "Bearer " + KEY
+            # direct: the device reads Authorization; through serve the key travels in the device-key header
+            headers["Authorization" if method == "direct" else "X-Ttwui-Device-Auth"] = "Bearer " + KEY
         if body is not None:
             headers["Content-Type"] = "application/json"
         if method == "direct":
