@@ -194,6 +194,7 @@ Two cautions from the TTt documents:
 ## Build constraints
 
 - Static files only: plain HTML, CSS and classic scripts. No build step.
+- The layouts name "server mode" or "static mode" in FirstRun, Settings, Errors, StatusPhone and ManageTools. Drop that text and show no mode name. The layout files and pictures stay as they came from the design session.
 - Where a layout and this page differ, this page wins. Examples: the layouts show a 512-token cut limit (default 1200) and a 120 s timeout (this page: 60 s). The layouts are left unchanged.
 - The Google Fonts link in each layout is for the layouts only. The product self-hosts its fonts or uses system fonts.
 - Start from `ttwui.css` (in the repo: `docs/design/layouts/ttwui.css`; the layouts are the artboards, one HTML file each, with pictures in `docs/design/layouts/png/`). It holds the seven themes, each with a light and a dark set of tokens, and all the components.
