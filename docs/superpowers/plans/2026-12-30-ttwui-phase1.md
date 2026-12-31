@@ -69,6 +69,55 @@ C4, C5, C6, C7, C8, C11 and C12 (table above); and these:
 6. **Gap 7 (Task 21):** no retry limit and no added delay. The key derivation of utote is the only cost of an attempt.
 7. **Chat default limit (Task 12):** the chat default is 1200 tokens, as the UI design says. The old 4096 is dropped.
 
+## Revision 2026-12-31b (public pin, device-key header, Task 21 carries, PR 11 carries)
+
+This section changes Tasks 15, 15b, 20 and 21 and adds small carries from the review of PR 11. Where it differs from the earlier text of those tasks or from "Revision 2026-12-31", **this section wins**. The earlier text is not edited. Each item names its source: "owner decision", "CISO ruling" or "lead default, the owner may veto".
+
+**Decisions this section builds to:**
+
+- **The device key stays in the page** (owner decision). It is sealed in the browser store, and `ttwui-serve` stays a CORS relay. A second launch form, where the server holds the key, is later work by the lead's ordering; the owner may change the order. This plan builds none of it. No file in `web/`, no test and no README names a "mode" for either form. The one word the plan may use is the setting `deviceAuth: "page"`.
+- **Device addresses stay sealed** in version one (owner decision).
+- **Passphrase:** the minimum is 8 characters, plus a block list of common passwords (owner decision; CISO accepted the minimum as a Low).
+
+**1. Task 20 re-pinned to the public utote release.**
+
+- *Pin* (CISO ruling, rule 6 for a public repository): the public repository `teaguesterling/utote` at commit `05d3a96ebfb6f9dbde26c5011a5091313fd1929d` (utote.js 0.15.1). Files `clients/utote.js/adapter.js`, `unlock.js`, `local-provider.js`, and the top-level `LICENSE`. This replaces the pin of Task 20. Only this public repository is named in any file, test, commit or PR text. The pin test compares the hashes of the copied files; it reads no checkout outside this repository.
+- *Key derivation* (CISO ruling): `PINNED.md` quotes, with line numbers at that commit, what `unlock.js` derives from the passphrase. The expected result is PBKDF2-SHA256 at 650000 iterations, XOR with HKDF of the Secret Key. If the file differs, the builder stops and reports.
+- *Wrapper* (lead default, the owner may veto): each copied file runs in its own function scope. The exports go on one shared object, and an `import` reads from that object. The copies stay unedited. This replaces the single shared scope of Task 20, so two files may declare one name. The other refusals of the wrapper stay.
+- *Manifest* (lead default, the owner may veto): the manifest adds the sealed collection `keyring`, which `unlock.js` needs. It adds no other collection. This changes C12.
+- *Secret Key* (lead default, the owner may veto; CISO clean with four conditions): `setUp` makes the account id and the Secret Key with `crypto.getRandomValues` only. Both stay unsealed in `kv`. The person types only the passphrase. Version one has no emergency kit. Conditions, one test each:
+  1. The Secret Key and the account id never leave the browser and are in no sealed collection. The test reads every outgoing request body and header in a full flow.
+  2. The page text is honest. It makes no two-factor claim. It says a lost passphrase loses the threads. It says that someone who holds a copy of the browser storage can try to guess the passphrase.
+  3. The minimum length counts the typed passphrase after NFKC and trim.
+  4. Random values come only from `crypto.getRandomValues`. No `Math.random` in `web/`.
+- *Block list* (owner decision, CISO): a fixed public list of the 1000 most common passwords. Its source and licence are in a NOTICE file. It is downloaded once, at build time only. The page compares after NFKC, trim and casefold, the same text as the length check. A refusal never echoes the typed text in the DOM, an attribute, a log line or a URL. The page text calls the list a screen, not a guarantee.
+- *Carries from PR 4* (lead default): the spy asserts the identity of `ttwui.data.manifest`; one strong fetch test; utote lines are cited "at 05d3a96".
+- *Checkpoint* (CISO rule 6): the copies, the wrapper output and `PINNED.md` are committed locally. Nothing is pushed until the CISO has screened the copied files and the 0.14 to 0.15.1 changes of `unlock.js` and `adapter.js`.
+
+**2. The device-key header (amends Tasks 15 and 15b; owner decision and CISO ruling).**
+
+- Through `ttwui-serve`, the page sends the device key in `X-Ttwui-Device-Auth: Bearer <key>`, whether or not a page password is set. Reason: with a page password, `Authorization` holds the password, so the key cannot use it.
+- On `/proxy/`, `ttwui-serve` deletes any client `Authorization`, sets `Authorization` from `X-Ttwui-Device-Auth`, and forwards no `X-Ttwui-Device-Auth`. A call with a client `Authorization` and no `X-Ttwui-Device-Auth` reaches the device with no `Authorization`.
+- A direct call from the page to a device keeps `Authorization`.
+- The header value is in no log line, error or response. The allowlist and the redirect-hop check do not change.
+
+**3. Task 21 carries (CISO conditions).**
+
+- The First run fields take the key that item 2 sends. The text of item 1, condition 2, stands next to `#fr-pass`.
+- The order-spy test and the `securitypolicyviolation` tests of Task 21 are required, not optional.
+- The typed passphrase stays in memory only while the open window lasts. The field and the variable are cleared after `setUp` or `unlock`. If a test cannot prove this, `PINNED.md` or the README records it as a known limit.
+
+**4. Carries from the review of PR 11 (lead rulings).**
+
+- `readSse` (N2) flushes a lone CR at the end of the stream.
+- `readSse` (N4, CISO Low B): a CR at a chunk end, then a chunk of only `\n`, does not swallow the next blank line. `skipLf` is cleared after it skips one LF.
+- `readSse` (CISO Low A): one test for the no-newline branch and one for the completed-line branch of the 4 MB limit. Each test is shown to fail with its defect planted.
+- `streamChat` (F5): a `data:` line that is empty or not JSON is skipped, as the source does, and does not end the stream.
+- `chat.run` (N3): if the view stops reading early (`return()`), the user record is still saved.
+- Not in this section: F2 (a control-character rule for answer text) goes to the chat-view task; F6 needs a real device.
+
+---
+
 ## Global Constraints
 
 - Public repo (design 12): no host name, address, device serial, personal name or session link anywhere. The example device is `kitchen`. Test servers bind `127.0.0.1` on a free port.
