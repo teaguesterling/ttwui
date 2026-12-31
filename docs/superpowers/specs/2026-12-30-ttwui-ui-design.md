@@ -228,6 +228,25 @@ The three browser limits belong to the owner. See “How it fits together”. Th
 | What is the default Timeout? | 60 seconds, because of the gateway limit |
 | How does MCP work from the page? | Not in version one |
 
+## Conflicts with the architecture (2026-12-29)
+
+Each line is a point where this page and `2026-12-29-ttwui-design.md` disagree. The source is the platform review of PR #8.
+
+- C1, modes: this page has no mode name and a config-only transport; the architecture has two modes, a `/proxy/` probe and a "needs server mode" label (sections 2 and 6.1).
+- C2, version-one scope: this page puts Status, the fit check, Tools and Manage in "Later"; the architecture has the dashboard, `models` and `fits` in phase 1 (sections 8 and 10).
+- C3, sealed state: this page keeps threads after the keys are erased; the architecture seals both `threads` and `backends` (section 9).
+- C4, roles: this page keeps roles in the store; the architecture has role lists as data files and no roles, agents, templates or MCP collection (sections 7 and 9).
+- C5, thread record: this page has a kind, device, model, time and options on each record; the architecture has one backend and model per thread (section 9).
+- C6, unlock route: this page calls `/api/v1/account/unlock_with_auth_key` from the page; the architecture's route classes do not cover it and it is not measured (section 4).
+- C7, phone: this page draws phone layouts; the architecture says an https page cannot call the device, so a phone needs a proxy (section 4).
+- C8, tool records: this page gives one route per control; the architecture has tool records with `run`, `effect` and `needs`, and builds the proxy allowlist from them (section 6.4).
+- C9, timeout: this page uses 60 s through the gateway; the architecture gives no gateway limit. This page wins; the layouts show 120 s.
+- C10, tttui: this page puts Status in "Later"; the architecture makes the dashboard replace the woollama page (section 10). See C2.
+- C11, key entry: First run asks for a key before any store exists; the architecture seals `backends`, so the store must exist and be unlocked first (section 9).
+- C12, store collections: `ManageStores` draws four collections; the architecture has `backends`, `threads` and `settings` (section 9).
+
+Resolved in the implementation plan revision; until then the spec wins where it is newer.
+
 ## Sources
 
 - Mockup canvas: “ttwui interface mockups”, 26 artboards and `ttwui.css`. The designer saw most artboards only as small pictures. Look at each one at full size before you copy it.
