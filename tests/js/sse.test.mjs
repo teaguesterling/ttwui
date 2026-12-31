@@ -81,3 +81,18 @@ test('stopping early cancels the body', async () => {
   for await (const ev of readSse(body)) { assert.equal(ev.data, 'a'); break; }
   assert.equal(cancelled, true);
 });
+
+test('a line over 4 MB is refused with an error; a line under the limit is read', async () => {
+  const mb = 'x'.repeat(1024 * 1024);
+  const ok = await all(stream(['data: ', mb, mb, mb, '\n\n']));
+  assert.equal(ok[0].data.length, 3 * 1024 * 1024);
+  await assert.rejects(all(stream(['data: ', mb, mb, mb, mb, mb, '\n\n'])), (e) => e.code === 'line-too-long');
+});
+
+test('a long line in many chunks is not rescanned from its start on every chunk', async () => {
+  const chunk = 'y'.repeat(1024);
+  const t0 = Date.now();
+  const out = await all(stream(['data: ', ...Array(3000).fill(chunk), '\n\n']));
+  assert.equal(out[0].data.length, 3000 * 1024);
+  assert.ok(Date.now() - t0 < 2000, 'took ' + (Date.now() - t0) + ' ms');
+});

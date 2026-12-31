@@ -7,10 +7,10 @@
   // blank line. Lines end in CRLF, LF or CR. Comment lines are dropped, multi-line data is joined with
   // "\n", and a block cut off before its blank line is not yielded. It does not stop at [DONE]: the caller does.
   // An event with a name and no data is yielded too, so an `event: error` never vanishes.
+  var MAX_LINE = 4 * 1024 * 1024;   // a line over this many characters is refused
   async function* readSse(body) {
     var reader = body.getReader();
     var decoder = new TextDecoder('utf-8');
-    var buf = '';
     var event = '';
     var data = [];
     var finished = false;
@@ -21,17 +21,30 @@
       data = [];
       return out;
     }
+    var pending = [];      // pieces of the line being read: text with no line end yet (never joined until the line ends)
+    var pendingLen = 0;
+    var skipLf = false;    // the last chunk ended in CR: an LF at the start of the next chunk belongs to it
     try {
       for (;;) {
         var chunk = await reader.read();
         if (chunk.done) { finished = true; return; }
-        buf += decoder.decode(chunk.value, { stream: true });
+        var rest = decoder.decode(chunk.value, { stream: true });
+        if (skipLf && rest.charAt(0) === '\n') rest = rest.slice(1);
+        if (rest) skipLf = false;
         for (;;) {
-          var m = /\r\n|\n|\r/.exec(buf);
-          if (!m) break;
-          if (m[0] === '\r' && m.index + 1 === buf.length) break;   // a CR at the edge may be half of CRLF
-          var line = buf.slice(0, m.index);
-          buf = buf.slice(m.index + m[0].length);
+          var m = /\r\n|\n|\r/.exec(rest);
+          if (!m) {
+            pending.push(rest);
+            pendingLen += rest.length;
+            if (pendingLen > MAX_LINE) throw Object.assign(new Error('a line of the stream is too long'), { code: 'line-too-long' });
+            break;
+          }
+          var line = pending.length ? pending.join('') + rest.slice(0, m.index) : rest.slice(0, m.index);
+          pending = [];
+          pendingLen = 0;
+          if (line.length > MAX_LINE) throw Object.assign(new Error('a line of the stream is too long'), { code: 'line-too-long' });
+          if (m[0] === '\r' && m.index + 1 === rest.length) skipLf = true;   // a CR at the edge may be half of CRLF
+          rest = rest.slice(m.index + m[0].length);
           if (line === '') {
             var ev = take();
             if (ev) yield ev;
