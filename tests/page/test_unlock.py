@@ -99,3 +99,18 @@ def test_the_page_locks_after_lockMinutes_without_use(session):
     assert session.page.locator("#thread").count() == 0
     _unlock(session)
     session.page.wait_for_selector("#thread", timeout=30000)
+
+
+def test_a_store_opened_by_first_run_locks_again_when_the_connection_test_fails_and_nobody_comes_back(session):
+    session.page.clock.install()
+    session.goto()
+    p = session.page
+    p.fill("#fr-address", session.device_url)
+    p.fill("#fr-key", "test-key-wrong-0000")
+    p.fill("#fr-pass", PASSPHRASE)
+    p.click("#fr-save")
+    session.wait_result()
+    assert "did not accept the key" in p.inner_text("#fr-result")
+    p.clock.run_for("16:00")
+    p.wait_for_selector("#un-pass", timeout=10000)
+    assert p.locator("#fr-key").count() == 0

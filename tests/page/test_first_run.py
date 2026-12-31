@@ -225,7 +225,29 @@ def test_the_top_bar_has_four_links_and_the_unbuilt_areas_say_so(session):
         assert p.inner_text("#not-built") == "Not built yet."
 
 
-def test_the_only_indexeddb_is_ttwui_and_no_device_copy_or_pairing_store_is_made(session):
+COUNT_DS = """() => {
+  window.__dsCounts = {};
+  const orig = IDBFactory.prototype.deleteDatabase;
+  IDBFactory.prototype.deleteDatabase = function (name) {
+    const self = this;
+    if (!['ds-unlock', 'ds-pair'].includes(name)) return orig.call(self, name);
+    (async () => {
+      let n = 0;
+      try {
+        const db = await new Promise((ok, no) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+        for (const store of db.objectStoreNames) n += await new Promise((ok, no) => { const r = db.transaction(store).objectStore(store).count(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+        db.close();
+      } catch (e) { n = -1; }
+      window.__dsCounts[name] = n;
+      orig.call(self, name);
+    })();
+    return undefined;
+  };
+}"""
+
+
+def test_ds_unlock_and_ds_pair_hold_no_record_before_they_are_deleted_and_only_ttwui_remains(session):
+    session.page.add_init_script("document.addEventListener('DOMContentLoaded', (" + COUNT_DS + "));")
     session.goto()
     session.first_run()
     session.page.reload()
@@ -233,5 +255,26 @@ def test_the_only_indexeddb_is_ttwui_and_no_device_copy_or_pairing_store_is_made
     session.page.fill("#un-pass", PASSPHRASE)
     session.page.click("#un-go")
     session.page.wait_for_selector("#thread", timeout=30000)
+    import time
+    time.sleep(1)
+    counts = session.page.evaluate("window.__dsCounts")
+    assert counts, "the library databases were never deleted: the spy saw nothing"
+    assert all(n == 0 for n in counts.values()), counts          # no record, measured before the delete
     names = session.page.evaluate("async () => (await indexedDB.databases()).map(d => d.name)")
     assert names == ["ttwui"], names
+
+
+def test_erase_removes_the_ds_databases_too(session):
+    session.goto()
+    session.first_run()
+    session.page.evaluate("async () => { for (const n of ['ds-unlock', 'ds-pair']) await new Promise((ok) => { const r = indexedDB.open(n); r.onsuccess = () => { r.result.close(); ok(); }; }); }")
+    assert {"ds-unlock", "ds-pair"} <= set(session.page.evaluate("async () => (await indexedDB.databases()).map(d => d.name)"))
+    session.page.reload()
+    session.page.wait_for_selector("#un-pass")
+    session.page.click("#un-erase")
+    session.page.click("#un-erase-yes")
+    session.page.wait_for_selector("#fr-address", timeout=30000)
+    import time
+    time.sleep(1)
+    names = session.page.evaluate("async () => (await indexedDB.databases()).map(d => d.name)")
+    assert not [n for n in names if n.startswith("ds-")], names

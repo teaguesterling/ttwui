@@ -122,11 +122,11 @@ test('create:true sets the store up before the first backend put; a store that w
   await assert.rejects(b.store.openState({ provider: b.provider, password: PASS, create: true }), (e) => e.code === 'already-set-up');
 });
 
-test('the manifest has exactly the collections backends, threads, roles and the keyring (C12, revised)', () => {
+test('the manifest has exactly the collections backends, threads, roles, meta and the keyring (C12, revised twice)', () => {
   const t = loadScripts(['data.js']);
-  assert.deepEqual(Object.keys(t.data.manifest.needs.docs).sort(), ['backends', 'keyring', 'roles', 'threads']);
+  assert.deepEqual(Object.keys(t.data.manifest.needs.docs).sort(), ['backends', 'keyring', 'meta', 'roles', 'threads']);
   assert.equal(t.data.manifest.needs.docs.roles.sealed, false);
-  for (const c of ['backends', 'threads', 'keyring']) assert.notEqual(t.data.manifest.needs.docs[c].sealed, false, c);
+  for (const c of ['backends', 'threads', 'keyring', 'meta']) assert.notEqual(t.data.manifest.needs.docs[c].sealed, false, c);
   assert.deepEqual(t.data.manifest.needs.kv, {});
 });
 
@@ -164,9 +164,11 @@ test('eraseAll empties every collection with no passphrase, the old passphrase o
     const { state, provider, store: st } = await fresh();
     await state.backends.put({ id: 'kitchen', name: 'K', kind: 'device', scheme: 'http', address: 'a.test', key: KEY });
     await state.threads.put('t1', { name: 'old', device: 'best', options: {}, records: [] });
+    store.set('ds:local/ttwui/this-browser:roles/fast', '{"version":1}');   // the library caches a copy of a document here
+    store.set('ds-writer:abc', 'x');
     await st.eraseAll(provider);
     assert.deepEqual(await provider.backend.entries(), []);
-    assert.deepEqual([...store.keys()].filter((k) => k.startsWith('ds-')), [], 'no version floor is left to look like a rollback');
+    assert.deepEqual([...store.keys()].filter((k) => k.startsWith('ds')), [], 'no version floor, right or cached document copy (ds-, ds:) is left');
     await assert.rejects(st.openState({ provider, password: PASS }), (e) => e.code === 'not-set-up');
     const s2 = await st.openState({ provider, password: PASS, create: true });
     assert.deepEqual(await s2.threads.list(), []);
@@ -320,4 +322,107 @@ test('condition 4: no Math.random in web/; the two allowed files hold one use ea
     const line = fs.readFileSync(path.join(WEB, f), 'utf8').split('\n')[n - 1];
     assert.ok(line.includes('setTimeout') && line.includes('Math.random'), f + ':' + n + ' is the retry delay');
   }
+});
+
+
+// --- the origins document (C): the origins of the saved devices, sealed, read before any device key ---
+
+const ORIGIN = 'http://192.0.2.7:8080';
+const dev = (id, address = '192.0.2.7:8080') => ({ id, name: id, kind: 'device', scheme: 'http', address, key: KEY });
+
+function logged(b) {
+  const log = [];
+  const f = b.provider.fetch;
+  b.provider.fetch = async (url, init = {}) => { log.push((init.method || 'GET') + ' ' + decodeURIComponent(String(url).replace('http://localhost', ''))); return f(url, init); };
+  return log;
+}
+
+test('origins: a sealed document at meta/origins holds only scheme://address, never a key', async () => {
+  const { state, provider } = await fresh();
+  await state.backends.put(dev('kitchen'));
+  await state.backends.put(dev('garage', '192.0.2.8:8080'));
+  assert.deepEqual((await state.origins()).sort(), [ORIGIN, 'http://192.0.2.8:8080']);
+  const row = (await provider.stored(ns)).find((r) => r.collection === 'meta');
+  assert.equal(row.key, 'meta/origins', 'outside the backends/ prefix');
+  assert.ok(row.body.sealed, 'an envelope');
+  const all = await dump(provider);
+  assert.ok(!all.includes('192.0.2.8') && !all.includes(KEY));
+});
+
+test('origins: no device id can collide with the origins key', async () => {
+  const { state } = await fresh();
+  await state.backends.put(dev('origins'));
+  assert.deepEqual(await state.origins(), [ORIGIN]);
+  assert.equal((await state.backends.get('origins')).id, 'origins');
+});
+
+test('origins: on put the origin is written first, then the backend; on remove the backend goes first, then the origin', async () => {
+  const b = boot();
+  const log = logged(b);   // before openState: the Store keeps the fetch it was made with
+  const state = await b.store.openState({ provider: b.provider, password: PASS, create: true });
+  log.length = 0;
+  await state.backends.put(dev('kitchen'));
+  const writes = log.filter((l) => /^(PUT|DELETE) /.test(l)).map((l) => (l.includes('/docs/meta/') ? 'meta' : l.includes('/docs/backends/') ? 'backends' : 'other'));
+  assert.deepEqual(writes.filter((w) => w !== 'other'), ['meta', 'backends']);
+  log.length = 0;
+  await state.backends.remove('kitchen');
+  const after = log.filter((l) => /^(PUT|DELETE) /.test(l)).map((l) => (l.includes('/docs/meta/') ? 'meta' : l.includes('/docs/backends/') ? 'backends' : 'other'));
+  assert.deepEqual(after.filter((w) => w !== 'other'), ['backends', 'meta']);
+  assert.deepEqual(await state.origins(), []);
+});
+
+test('origins: removing one of two devices that share an origin keeps the origin', async () => {
+  const { state } = await fresh();
+  await state.backends.put(dev('a'));
+  await state.backends.put(dev('b'));
+  await state.backends.remove('a');
+  assert.deepEqual(await state.origins(), [ORIGIN]);
+});
+
+test('origins: reading them touches no backends/<id> document and no body of the backends collection', async () => {
+  const b = boot();
+  const state = await b.store.openState({ provider: b.provider, password: PASS, create: true });
+  await state.backends.put(dev('kitchen'));
+  state.lock();
+  const log = logged(b);
+  const s2 = await b.store.openState({ provider: b.provider, password: PASS });
+  log.length = 0;
+  s2.origins && (await s2.origins());
+  assert.equal(await s2.hasBackends(), true);
+  assert.deepEqual(log.filter((l) => l.includes('/docs/backends')).filter((l) => !/^GET \/ns\/[^?]*\/docs\/backends\?(?!.*bodies=1)/.test(l)), [], log.join('\n'));
+});
+
+test('origins: a missing document while backends exist reads as null, and the origins are not rebuilt from the keys', async () => {
+  const b = boot();
+  const state = await b.store.openState({ provider: b.provider, password: PASS, create: true });
+  await state.backends.put(dev('kitchen'));
+  state.lock();
+  const rows = await b.provider.backend.entries();
+  for (const [k] of rows) if (k.startsWith('doc:' + ns + ':meta:')) await b.provider.backend.delete(k);
+  const s2 = await b.store.openState({ provider: b.provider, password: PASS });
+  assert.equal(await s2.origins(), null);
+  assert.equal(await s2.hasBackends(), true);
+  assert.equal(await s2.origins(), null, 'still missing: nothing rebuilt it');
+});
+
+test('origins: no origins and no backends is an empty store, not an error', async () => {
+  const { state } = await fresh();
+  assert.equal(await state.origins(), null);
+  assert.equal(await state.hasBackends(), false);
+});
+
+test('state has no bases(): the origins come from the sealed document only', async () => {
+  const { state } = await fresh();
+  assert.equal(state.backends.bases, undefined);
+});
+
+test('eraseAll deletes the ds-unlock and ds-pair databases too (best effort)', async () => {
+  const deleted = [];
+  globalThis.indexedDB = { deleteDatabase: (n) => { deleted.push(n); return {}; } };
+  try {
+    const { provider, store } = await fresh();
+    deleted.length = 0;
+    await store.eraseAll(provider);
+  } finally { delete globalThis.indexedDB; }
+  assert.deepEqual(deleted.sort(), ['ds-pair', 'ds-unlock']);
 });

@@ -99,20 +99,18 @@ SPY = """() => {
   window.__order = [];
   const t = ttwui.csp.tighten;
   ttwui.csp.tighten = function (b) { window.__order.push('tighten'); return t.apply(this, arguments); };
-  const open = ttwui.state.store.openState;
-  ttwui.state.store.openState = async function () {
-    const st = await open.apply(this, arguments);
-    window.__order.push('open');
-    for (const n of ['get', 'list']) {
-      const f = st.backends[n];
-      st.backends[n] = function () { window.__order.push('backends.' + n); return f.apply(this, arguments); };
-    }
-    return st;
+  // every read of a backends/<id> document, or of the backends collection with bodies, goes through Store.raw
+  const raw = ttwui.state.utote.Store.prototype.raw;
+  ttwui.state.utote.Store.prototype.raw = function (method, url) {
+    const u = decodeURIComponent(String(url));
+    if (/\\/docs\\/backends\\/backends\\//.test(u) || (/\\/docs\\/backends\\?/.test(u) && /bodies=1/.test(u))) window.__order.push('read:' + u);
+    else if (/\\/docs\\/meta\\/meta\\/origins/.test(u)) window.__order.push('origins');
+    return raw.apply(this, arguments);
   };
 }"""
 
 
-def test_order_spy_tighten_comes_before_any_backends_read_after_the_passphrase_opens_the_store(session):
+def test_order_spy_tighten_comes_before_any_backends_document_is_read_after_the_passphrase_opens_the_store(session):
     session.goto()
     session.first_run()
     session.page.reload()
@@ -122,9 +120,34 @@ def test_order_spy_tighten_comes_before_any_backends_read_after_the_passphrase_o
     session.page.click("#un-go")
     session.page.wait_for_selector("#thread", timeout=30000)
     order = session.page.evaluate("window.__order")
-    assert "tighten" in order and "open" in order, order
-    reads = [i for i, e in enumerate(order) if e.startswith("backends.")]
-    assert all(order.index("tighten") < i for i in reads), order
+    assert "tighten" in order, order
+    # positive control: the spy sees the origins read, and that read comes before tighten
+    assert "origins" in order and order.index("origins") < order.index("tighten"), order
+    # the rule: any backends/<id> read before tighten fails the test
+    assert [e for e in order[: order.index("tighten")] if e.startswith("read:")] == [], order
+
+
+def test_a_missing_origins_document_with_saved_devices_tightens_to_nothing_and_shows_an_error(session):
+    session.goto()
+    session.first_run()
+    session.page.evaluate("""async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open('ttwui'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      const keys = await new Promise((ok, no) => { const r = db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      for (const k of keys.filter((k) => String(k).includes(':meta:')))
+        await new Promise((ok, no) => { const r = db.transaction('kv', 'readwrite').objectStore('kv').delete(k); r.onsuccess = () => ok(); r.onerror = () => no(r.error); });
+      db.close();
+    }""")
+    session._stub_count = len(session.stub.requests)
+    session.page.reload()
+    session.page.wait_for_selector("#un-pass")
+    session.page.fill("#un-pass", PASSPHRASE)
+    session.page.click("#un-go")
+    session.page.wait_for_selector("#origins-error", timeout=30000)
+    assert "addresses is missing" in session.page.inner_text("#origins-error")
+    assert session.page.locator("#thread").count() == 0
+    session.page.evaluate("async () => { try { await fetch('http://' + location.host.replace(/.*/, '127.0.0.1:9') + '/probe'); } catch (e) {} }")
+    assert [v for v in session.violations_seen() if v["d"].startswith("connect-src")]
+    assert not any(r["method"] != "OPTIONS" for r in session.stub.requests[session._stub_count:]), "a device was called with no origins"
 
 
 def test_rule_2_an_add_device_load_shows_only_the_form_and_reads_no_saved_key(session, stub):
@@ -145,7 +168,7 @@ def test_rule_2_an_add_device_load_shows_only_the_form_and_reads_no_saved_key(se
           ttwui.state.store.openState = async function () {
             const st = await open.apply(this, arguments);
             window.__log('open');
-            for (const n of ['get', 'list', 'bases']) { const f = st.backends[n]; st.backends[n] = function () { window.__log('backends.' + n); return f.apply(this, arguments); }; }
+            for (const n of ['get', 'list']) { const f = st.backends[n]; st.backends[n] = function () { window.__log('backends.' + n); return f.apply(this, arguments); }; }
             return st;
           };
         });""")

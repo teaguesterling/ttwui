@@ -15,6 +15,9 @@ globalThis.ttwui.data = {
           ],
           "key": "{kind}/{who}/{what}"
         },
+        "meta": {
+          "key": "meta/{name}"
+        },
         "roles": {
           "key": "roles/{role}",
           "sealed": false

@@ -9,6 +9,7 @@
   var DEFAULTS = { theme: 'deepfield', mode: 'auto', lockMinutes: 15, askBeforeModelChange: 'unload', timeoutSeconds: 60, maxTokens: 1200, cutoff: 'error' };
   var MIN_LENGTH = 8;
   var ID = /^[A-Za-z0-9_-]{1,64}$/;
+  var META_KEY = 'meta/origins';
 
   function fail(code, message) { return Object.assign(new Error(message), { code: code }); }
   function utote() { return ns.state.utote; }
@@ -100,16 +101,39 @@
         },
       };
     }
+    function originOf(b) { return b.scheme + '://' + b.address; }
+    async function readOrigins() { var r = await live().docs('meta').get(META_KEY); return r.exists ? r.data().origins.slice() : null; }
+    async function writeOrigins(list) { await live().docs('meta').update(META_KEY, function () { return { origins: list }; }); }
     var back = collection('backends', 'backends');
     var thr = collection('threads', 'threads');
     var rol = collection('roles', 'roles', true);
-    return {
+    var state = {
+      // The origins of the saved devices ("http://192.0.2.7:8080") are one sealed document, meta/origins, that holds no key.
+      // The page reads it, and only it, to tighten the policy before any device document is opened.
+      // Order: on put the origin is written first, on remove the backend goes first. A crash leaves an extra origin, never a missing one.
+      async origins() {
+        var r = await live().docs('meta').get(META_KEY);
+        return r.exists ? r.data().origins.slice() : null;
+      },
+      async hasBackends() { return (await live().docs('backends').list({ prefix: 'backends/' })).length > 0; },   // keys only: no document is opened
       backends: {
-        get: back.get, remove: back.remove,
-        async put(b) { await back.put(b.id, b); },
-        // The origin of each saved device ("http://192.0.2.7:8080"), for the policy. The key is read with the document
-        // and dropped here: it is not returned and not used.
-        async bases() { return (await back.list()).map(function (x) { return x.data.scheme + '://' + x.data.address; }); },
+        get: back.get,
+        async remove(id) {
+          var old = await back.get(id);
+          if (!old) return;
+          await back.remove(id);
+          var left = (await back.list()).map(function (x) { return originOf(x.data); });
+          if (left.indexOf(originOf(old)) < 0) {
+            var cur = await readOrigins();
+            if (cur) await writeOrigins(cur.filter(function (o) { return o !== originOf(old); }));
+          }
+        },
+        async put(b) {
+          var o = originOf(b);
+          var cur = (await readOrigins()) || [];
+          if (cur.indexOf(o) < 0) await writeOrigins(cur.concat([o]));
+          await back.put(b.id, b);
+        },
         async list() { return (await back.list()).map(function (x) { return x.data; }); },
       },
       threads: {
@@ -132,9 +156,10 @@
           await live().kv.set('setting/' + name, JSON.stringify(value));
         },
       },
-      async hasKeys() { return (await back.list()).length > 0; },
+      hasKeys: function () { return state.hasBackends(); },
       lock() { open = false; store = null; },
     };
+    return state;
   }
 
   // Opens the store with the typed passphrase. `create: true` is First run: it sets the account up (the library makes the
@@ -176,11 +201,12 @@
   async function eraseAll(provider) {
     provider = provider || defaultProvider();
     await provider.backend.clear();
+    dropLibraryDbs();
     var ls = globalThis.localStorage;
     if (ls) {
       var names = [];
       for (var i = 0; i < ls.length; i++) names.push(ls.key(i));
-      names.forEach(function (n) { if (n && n.indexOf('ds-') === 0) ls.removeItem(n); });
+      names.forEach(function (n) { if (n && (n.indexOf('ds-') === 0 || n.indexOf('ds:') === 0)) ls.removeItem(n); });   // floors, rights and the cached copies of documents
     }
   }
 

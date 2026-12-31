@@ -38,7 +38,7 @@
     var hide = ns.ui.shell.setHidden;
     hide(error, true);
     hide(confirm, true);
-    function show(text) { error.textContent = ''; error.appendChild(el('p', {}, [el('b', { text: text })])); hide(error, false); pass.style.borderColor = 'var(--bad)'; }
+    function show(text, id) { error.id = id || 'un-error'; error.textContent = ''; error.appendChild(el('p', {}, [el('b', { text: text })])); hide(error, false); pass.style.borderColor = 'var(--bad)'; }
 
     async function attempt() {
       var typed = pass.value;
@@ -51,9 +51,13 @@
       } catch (e) {
         typed = '';
         pass.value = '';
-        show(e && e.code === 'wrong-passphrase'
-          ? 'That passphrase did not open your keys. Check Caps Lock and the keyboard language, then try again.'
-          : 'The keys could not be opened.');
+        if (e && e.code === 'origins-missing') {
+          show('The list of saved device addresses is missing, so ttwui will not call any device. Erase everything and add the devices again.', 'origins-error');
+        } else {
+          show(e && e.code === 'wrong-passphrase'
+            ? 'That passphrase did not open your keys. Check Caps Lock and the keyboard language, then try again.'
+            : 'The keys could not be opened.');
+        }
       }
     }
     go.addEventListener('click', attempt);

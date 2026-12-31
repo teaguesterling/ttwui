@@ -80,6 +80,7 @@ class Session:
         self.page = self.ctx.new_page()
         self.name, self.origin, self.url, self.stub = name, origin, url, stub
         self.console = []
+        self._stub_count = 0
         self.violations = []
         self.requests = []
         self.page.on("console", lambda m: self.console.append((m.type, m.text)))

@@ -103,6 +103,7 @@
           if (!adding) ns.state.store.checkPassphrase(typed);          // refused before anything is made
           ctx.state = adding ? await ctx.openState(typed) : await ctx.createState(typed);
           passBlock.hidden = true;
+          if (ctx.onOpened) ctx.onOpened(ctx.state);          // the open store is locked again after the lock time, whatever happens next
         }
         typed = '';
         pass.value = '';                                                // the passphrase is not kept past the open window
