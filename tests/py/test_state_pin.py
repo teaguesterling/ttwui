@@ -57,7 +57,7 @@ def test_pinned_quotes_the_key_derivation_with_line_numbers():
 def test_pinned_names_no_checkout_outside_the_repo():
     for text in (PINNED, (STATE / "NOTICE-utote.md").read_text(encoding="utf-8")):
         assert "datastore" not in text.lower()
-        assert "/home/" not in text and "srv/logical" not in text
+        assert "/ho" "me/" not in text and "srv/" "logical" not in text
 
 
 def test_the_only_math_random_in_the_copies_is_the_retry_jitter():
