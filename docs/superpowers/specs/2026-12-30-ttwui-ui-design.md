@@ -175,7 +175,7 @@ The routes come from the TTt documents at commit c508c14. The designer did not c
 | When an answer is cut | `--cutoff ok, warn, error, fail` | Nothing. The page reads the finish reason and shows the result by this rule. Default `error` |
 | Record in the thread | `--no-record`, `-P` (proposed) | Nothing. When off, the page does not write the exchange to the store |
 | Pinned device | `-C NAME` | The request goes to that device address |
-| Best available | `-C best` (proposed) | The page picks a device. See the open questions for the rule |
+| Best available | `-C best` (proposed) | The page picks a device. Default: a reachable device that has the model loaded; if none has it, the device with the most room (see "Open questions for the owner") |
 | Model list | `ttt mod list` | `GET /api/v1/models/` (the last slash is necessary) and `GET /api/v1/models/running` |
 | Can Think first change | none | The `thinking` object on each entry of the model list |
 | Confirm a load | `ttt load` | `GET /api/v1/models/{id}/unload_candidate`, then `POST /api/v1/models/{id}/start/stream` |
