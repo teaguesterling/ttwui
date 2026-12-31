@@ -3,7 +3,14 @@ from urllib.parse import quote
 
 import pytest
 
+from tests.py.conftest import OpenAllowlist
 from tests.stub_device import KEY, StubDevice
+
+
+@pytest.fixture
+def serve(start_serve):
+    # these tests send stub aid paths and queries that no tool record lists (the allowlist has its own tests)
+    return start_serve(allowlist=OpenAllowlist())
 
 
 @pytest.fixture

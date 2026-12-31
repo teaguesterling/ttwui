@@ -2,10 +2,19 @@ import json
 import threading
 import time
 
+import pytest
+
+from tests.py.conftest import OpenAllowlist
 from tests.stub_device import KEY, TURBO
 
 CHAT = "/proxy/kitchen/v1/chat/completions"
 MARKER = "MARKER-BODY-7"
+
+
+@pytest.fixture
+def serve(start_serve):
+    # these tests send stub aid paths and queries that no tool record lists (the allowlist has its own tests)
+    return start_serve(allowlist=OpenAllowlist())
 
 
 def _h(stub, **extra):

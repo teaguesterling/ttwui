@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from tests.py.conftest import serve_module
+from tests.py.conftest import OpenAllowlist, serve_module
 from tests.stub_device import KEY
 
 M = serve_module()
@@ -80,7 +80,7 @@ def test_password_gate_on_proxy_before_any_connection(start_serve, stub):
 
 
 def test_page_password_is_not_forwarded_to_the_device(start_serve, stub):
-    s = start_serve(password=PW)
+    s = start_serve(password=PW, allowlist=OpenAllowlist())   # the stub aid path is in no tool record
     h = {"X-Ttwui-Target": "http://" + stub.addr}
     h.update(_basic(PW))
     st, _, _ = s.request("GET", "/proxy/kitchen/__test/redirect?to=%2Fx", h)

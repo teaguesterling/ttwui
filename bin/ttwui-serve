@@ -33,6 +33,58 @@ CLIENT_TIMEOUT = 60              # seconds a client may stall on the socket (pla
 QUEUED_PATH = "/v1/chat/completions"   # the only route that is queued; reads are not
 
 
+ROUTE_BASES = {"v1": "/v1", "mgmt": "/api/v1"}   # tool record `base` -> path prefix on the device
+
+
+class Allowlist:
+    """The device routes the page may reach: one rule per `calls` entry of a tool record (design 6.4).
+
+    A rule is a method plus a path pattern. `{name}` matches one segment of the still-encoded path, so
+    Qwen%2FQwen3-8B fits and Qwen/Qwen3-8B does not. Nothing else is allowed, and no query key is.
+    """
+
+    def __init__(self, rules):
+        self.rules = [(method, re.compile(pattern)) for method, pattern in rules]
+
+    @staticmethod
+    def _clean(path):
+        """False for a path that must not reach matching: NUL or control characters, `//`, dot segments."""
+        if "//" in path or "\\" in path:
+            return False
+        decoded = unquote(path)
+        if any(ord(c) < 32 or ord(c) == 127 for c in decoded) or "\\" in decoded:
+            return False
+        for seg in path.split("/"):
+            if any(part in (".", "..") for part in unquote(seg).split("/")):
+                return False
+        return True
+
+    def allows(self, method, path):
+        if "?" in path or "#" in path or not self._clean(path):
+            return False
+        return any(m == method and rx.fullmatch(path) for m, rx in self.rules)
+
+
+def load_allowlist(records_dir):
+    rules = []
+    try:
+        names = sorted(n for n in os.listdir(records_dir) if n.endswith(".json"))
+    except OSError:
+        names = []   # no records: nothing is allowed
+    for name in names:
+        with open(os.path.join(records_dir, name), encoding="utf-8") as f:
+            record = json.load(f)
+        for call in record.get("calls", ()):
+            prefix = ROUTE_BASES.get(call.get("base"))
+            if prefix is None:
+                continue
+            parts = []
+            for seg in (prefix + call["path"]).split("/"):
+                parts.append("[^/]+" if re.fullmatch(r"\{[A-Za-z_]+\}", seg) else re.escape(seg))
+            rules.append((call["method"], "/".join(parts)))
+    return Allowlist(rules)
+
+
 class BadTarget(Exception):
     """X-Ttwui-Target is not `http|https "://" host [":" port]`."""
 
@@ -292,6 +344,8 @@ def make_handler():
                 scheme, host, port = parse_target(self.headers.get("X-Ttwui-Target"))
             except BadTarget as e:
                 return self._json(400, {"error": "bad_target", "reason": str(e)})
+            if not self.server.allowlist.allows(self.command, upstream_path):
+                return self._json(403, {"error": "path_not_allowed"})
             raw_length = self.headers.get("Content-Length")
             if raw_length is None:
                 length = 0
@@ -385,6 +439,9 @@ def make_server(web_dir, host="127.0.0.1", port=0, **options):
     if context:  # the handshake runs in the handler thread, not in the accept loop
         server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     server.password = options.get("password")
+    # `allowlist` is for tests of the other rules (an object with .allows); the command line cannot set it
+    server.allowlist = options.get("allowlist") or load_allowlist(
+        options.get("records_dir") or os.path.join(web_dir, "tools", "records"))
     server.web_dir = web_dir
     server.log_stream = options.get("log_stream") or sys.stderr
     server.log_lock = threading.Lock()
