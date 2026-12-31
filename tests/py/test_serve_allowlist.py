@@ -93,6 +93,14 @@ def test_dot_segments_denied(allow, path):
     assert not allow.allows("POST", path)
 
 
+@pytest.mark.parametrize("model", ["a%00b", "a%0d%0ab", "a%0Ab", "a%1fb", "a%7fb", "a\x00b", "a\r\nb"])
+def test_control_character_inside_a_template_segment_is_denied(allow, model):
+    # `{model}` matches [^/]+, so only the control-character check keeps these out
+    assert allow.allows("GET", "/api/v1/models/ok-model/unload_candidate")
+    assert not allow.allows("GET", "/api/v1/models/%s/unload_candidate" % model)
+    assert not allow.allows("POST", "/api/v1/models/%s/start/stream" % model)
+
+
 def test_template_segment_with_dot_segment_denied_even_for_a_listed_shape(allow):
     assert allow.allows("POST", "/api/v1/models/a.b/interrupt")      # dots inside a name are fine
     assert not allow.allows("POST", "/api/v1/models/../interrupt")
