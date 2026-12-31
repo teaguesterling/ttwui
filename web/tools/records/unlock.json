@@ -1,0 +1,17 @@
+{
+  "name": "unlock",
+  "title": "Unlock a device",
+  "params": [],
+  "run": {"module": "tools/unlock.js", "function": "run"},
+  "calls": [
+    {"method": "POST", "base": "mgmt", "path": "/account/unlock_with_auth_key"},
+    {"method": "POST", "base": "mgmt", "path": "/connect"}
+  ],
+  "effect": "control",
+  "stream": "none",
+  "binary": {"in": null, "out": null},
+  "returns": "unlock-state",
+  "needs": "system-routes",
+  "backends": ["device"],
+  "ttt": "ttt unlock"
+}

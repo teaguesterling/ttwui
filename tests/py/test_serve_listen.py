@@ -3,10 +3,11 @@ import http.client
 import shutil
 import ssl
 import subprocess
+import time
 
 import pytest
 
-from tests.py.conftest import serve_module
+from tests.py.conftest import OpenAllowlist, serve_module
 from tests.stub_device import KEY
 
 M = serve_module()
@@ -80,7 +81,7 @@ def test_password_gate_on_proxy_before_any_connection(start_serve, stub):
 
 
 def test_page_password_is_not_forwarded_to_the_device(start_serve, stub):
-    s = start_serve(password=PW)
+    s = start_serve(password=PW, allowlist=OpenAllowlist())   # the stub aid path is in no tool record
     h = {"X-Ttwui-Target": "http://" + stub.addr}
     h.update(_basic(PW))
     st, _, _ = s.request("GET", "/proxy/kitchen/__test/redirect?to=%2Fx", h)
@@ -92,6 +93,10 @@ def test_password_is_not_in_the_log(start_serve, capfd):
     s.request("GET", "/", _basic(PW))
     s.request("GET", "/", _basic("wrong-password-9"))
     s.request("GET", "/")
+    # the server writes its log line after the response, so wait for the third line (no sleep)
+    deadline = time.monotonic() + 5
+    while s.log.getvalue().count("\n") < 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
     text = s.log.getvalue()
     out, err = capfd.readouterr()
     assert text.count("\n") == 3                         # a log that is empty proves nothing

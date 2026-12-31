@@ -2,10 +2,19 @@ import json
 import threading
 import time
 
+import pytest
+
+from tests.py.conftest import OpenAllowlist
 from tests.stub_device import KEY, TURBO
 
 CHAT = "/proxy/kitchen/v1/chat/completions"
 MARKER = "MARKER-BODY-7"
+
+
+@pytest.fixture
+def serve(start_serve):
+    # these tests send stub aid paths and queries that no tool record lists (the allowlist has its own tests)
+    return start_serve(allowlist=OpenAllowlist())
 
 
 def _h(stub, **extra):
@@ -13,6 +22,14 @@ def _h(stub, **extra):
          "Content-Type": "application/json"}
     h.update(extra)
     return h
+
+
+def _wait_lines(serve, n, limit=5):
+    """The server writes its log line after the answer, so wait (poll, no fixed sleep) for n lines."""
+    end = time.monotonic() + limit
+    while serve.log.getvalue().count("\n") < n and time.monotonic() < end:
+        time.sleep(0.01)
+    assert serve.log.getvalue().count("\n") >= n, "the log did not reach %d lines" % n
 
 
 def _everything(serve, capfd):
@@ -29,6 +46,7 @@ def test_log_has_no_authorization_or_body(serve, stub, capfd):
     body = json.dumps({"model": TURBO, "stream": False, "messages": [{"content": MARKER}]})
     st, _, resp = serve.request("POST", CHAT, _h(stub), body)
     assert st == 200
+    _wait_lines(serve, 1)
     text = _everything(serve, capfd)
     lines = serve.log.getvalue().splitlines()
     assert len(lines) == 1                                     # a log that is empty proves nothing
@@ -58,6 +76,7 @@ def test_log_has_no_key_on_errors(serve, stub, capfd):
     stub.release_slow()
     a.join(10)
     b.join(10)
+    _wait_lines(serve, 7)                                      # 4 errors, a, b and the 429
     lines = serve.log.getvalue().splitlines()
     assert [ln.split()[-2] for ln in lines[:4]] == ["400", "400", "502", "502"]
     assert "429" in [ln.split()[-2] for ln in lines]
@@ -109,6 +128,7 @@ def test_query_is_not_logged(serve, stub):
     serve.request("GET", "/proxy/kitchen/api/v1/statistics/week_usage?start_date=2026-01-01&x=a%20b", _h(stub))
     serve.request("GET", "/proxy/kitchen/v1/models?token=QVAL&sk-QKEY", _h(stub))
     serve.request("GET", "/index.html?sk-STATIC-KEY", {})
+    _wait_lines(serve, 3)
     lines = serve.log.getvalue().splitlines()
     assert lines[0] == "GET kitchen /api/v1/statistics/week_usage 200 %s" % lines[0].split()[-1]
     assert lines[1].startswith("GET kitchen /v1/models 200 ")
@@ -124,6 +144,6 @@ def test_control_characters_do_not_forge_log_lines(serve):
     c.sendall(b"GET /a\x01\x1b[31mFORGED HTTP/1.0\r\n\r\n")
     c.recv(4096)
     c.close()
-    time.sleep(0.2)
+    _wait_lines(serve, 1)
     log = serve.log.getvalue()
     assert log.count("\n") == 1 and "\x1b" not in log and "\x01" not in log

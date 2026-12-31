@@ -1,0 +1,18 @@
+{
+  "name": "models",
+  "title": "Models on a device",
+  "params": [],
+  "run": {"module": "tools/models.js", "function": "run"},
+  "calls": [
+    {"method": "GET", "base": "v1", "path": "/models"},
+    {"method": "GET", "base": "mgmt", "path": "/models/"},
+    {"method": "GET", "base": "mgmt", "path": "/models/running"}
+  ],
+  "effect": "read",
+  "stream": "none",
+  "binary": {"in": null, "out": null},
+  "returns": "model-list",
+  "needs": "model-routes",
+  "backends": ["device"],
+  "ttt": "ttt models"
+}

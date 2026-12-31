@@ -36,6 +36,14 @@ def serve_module():
     return mod
 
 
+class OpenAllowlist:
+    """Allows every path. For tests of the redirect, log and password rules, which use stub aid paths
+    (`/__test/redirect?to=`) that no tool record lists. The allowlist has its own tests."""
+
+    def allows(self, method, path):
+        return True
+
+
 class ServeHandle:
     """A running ttwui-serve on 127.0.0.1. `log` holds what the server logged."""
 
