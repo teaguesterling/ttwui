@@ -17,7 +17,8 @@
   }
 
   function newId() {
-    return 'thread-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    var b = globalThis.crypto.getRandomValues(new Uint8Array(6));   // random values come only from crypto.getRandomValues
+    return 'thread-' + Date.now().toString(36) + '-' + Array.prototype.map.call(b, function (x) { return (x % 36).toString(36); }).join('');
   }
 
   // The thread to continue: a copy of the stored one, or the in-memory one when it holds a not-recorded exchange,

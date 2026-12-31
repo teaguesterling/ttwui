@@ -1,0 +1,175 @@
+(function () {
+  'use strict';
+  var ns = (globalThis.ttwui = globalThis.ttwui || {});
+  var g = (ns.state = ns.state || {});
+
+  // The page's state: sealed devices and threads, plain roles and settings, in a utote store that lives in this
+  // browser (the local provider). The manifest is the object bundled in data.js; the page never fetches it.
+  var NAMESPACE = 'local/ttwui/this-browser';
+  var DEFAULTS = { theme: 'deepfield', mode: 'auto', lockMinutes: 15, askBeforeModelChange: 'unload', timeoutSeconds: 60, maxTokens: 1200, cutoff: 'error' };
+  var MIN_LENGTH = 8;
+  var ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+  function fail(code, message) { return Object.assign(new Error(message), { code: code }); }
+  function utote() { return ns.state.utote; }
+  function manifest() { return ns.data.manifest; }
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  // The same text the key derivation uses: NFKC, then trim (utote unlock.js, typedPassword).
+  function typedText(p) { return typeof p === 'string' ? p.normalize('NFKC').trim() : ''; }
+
+  // Owner ruling: 8 characters at least, counted on the typed text, and not one of the 1000 most common passwords.
+  // The messages never hold the passphrase. The list is a screen, not a guarantee.
+  function checkPassphrase(p) {
+    var typed = typedText(p);
+    if (Array.from(typed).length < MIN_LENGTH) throw fail('short-passphrase', 'The passphrase needs at least ' + MIN_LENGTH + ' characters.');
+    var list = ns.state.blocklist && ns.state.blocklist.words;
+    if (!list) throw fail('no-blocklist', 'The list of common passwords is missing.');
+    var folded = typed.toLowerCase();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].normalize('NFKC').trim().toLowerCase() === folded) throw fail('common-passphrase', 'That passphrase is on a list of common passwords. Choose another.');
+    }
+    return p;
+  }
+
+  function defaultProvider() {
+    var U = utote();
+    return new U.LocalProvider(U.indexedDbBackend('ttwui'));
+  }
+  function sealedNames(m) {
+    return Object.keys(m.needs.docs).filter(function (n) { return n !== 'keyring' && m.needs.docs[n].sealed !== false; });
+  }
+  function plainNames(m) {
+    return Object.keys(m.needs.docs).filter(function (n) { return n !== 'keyring' && m.needs.docs[n].sealed === false; });
+  }
+  function keyed(m) {
+    var out = {};
+    sealedNames(m).forEach(function (n) { out[n] = {}; });
+    return out;
+  }
+  function newStore(provider) {
+    var U = utote();
+    return new U.Store({ token: 'local', host: 'localhost', ns: NAMESPACE, transport: provider.fetch });
+  }
+  // The store, with the manifest passed to exactly two calls: provider.init and store.pin.
+  async function connect(provider) {
+    var m = manifest();
+    await provider.init(NAMESPACE, m);
+    var store = newStore(provider);
+    await store.pin(m);
+    return store;
+  }
+  async function kvGet(store, name) {
+    var r = await store.kv.get(name);
+    return r.exists ? JSON.parse(r.data()) : undefined;
+  }
+
+  // Is there an account in this browser? Answered before any passphrase is typed (First run or Unlock).
+  async function hasAccount(provider) {
+    provider = provider || defaultProvider();
+    var store = await connect(provider);
+    return (await kvGet(store, 'account')) !== undefined;
+  }
+
+  function lockedError() { return fail('locked', 'The store is locked. Type the passphrase to open it.'); }
+
+  function makeState(store) {
+    var open = true;
+    function live() { if (!open) throw lockedError(); return store; }
+    function collection(name, prefix, plain) {
+      function key(id) { if (typeof id !== 'string' || !ID.test(id)) throw fail('bad-id', 'An id has 1 to 64 letters, digits, - or _.'); return prefix + '/' + id; }
+      return {
+        async get(id) { var r = await live().docs(name).get(key(id)); return r.exists ? r.data() : undefined; },
+        // a sealed collection takes a function; a plain one takes the new body
+        async put(id, value) {
+          if (plain) await live().docs(name).set(key(id), value);
+          else await live().docs(name).update(key(id), function () { return value; });
+        },
+        async remove(id) { var r = await live().docs(name).get(key(id)); if (r.exists) await live().docs(name).remove(key(id)); },
+        async list() {
+          var items = await live().docs(name).list({ prefix: prefix + '/', bodies: true });
+          return items.map(function (i) { return { id: i.key.slice(prefix.length + 1), data: i.data() }; });
+        },
+      };
+    }
+    var back = collection('backends', 'backends');
+    var thr = collection('threads', 'threads');
+    var rol = collection('roles', 'roles', true);
+    return {
+      backends: {
+        get: back.get, remove: back.remove,
+        async put(b) { await back.put(b.id, b); },
+        async list() { return (await back.list()).map(function (x) { return x.data; }); },
+      },
+      threads: {
+        get: thr.get, put: thr.put, remove: thr.remove,
+        async list() { return (await thr.list()).map(function (x) { return Object.assign({ id: x.id }, x.data); }); },
+      },
+      roles: {
+        async put(role, model) { await rol.put(role, { model: model }); },
+        async remove(role) { await rol.remove(role); },
+        async list() { return (await rol.list()).map(function (x) { return { role: x.id, model: x.data.model }; }); },
+      },
+      settings: {
+        async get(name) {
+          if (!has(DEFAULTS, name)) throw fail('bad-setting', 'No such setting.');
+          var v = await kvGet(live(), 'setting/' + name);
+          return v === undefined ? DEFAULTS[name] : v;
+        },
+        async set(name, value) {
+          if (!has(DEFAULTS, name)) throw fail('bad-setting', 'No such setting.');
+          await live().kv.set('setting/' + name, JSON.stringify(value));
+        },
+      },
+      async hasKeys() { return (await back.list()).length > 0; },
+      lock() { open = false; store = null; },
+    };
+  }
+
+  // Opens the store with the typed passphrase. `create: true` is First run: it sets the account up (the library makes the
+  // account id and the Secret Key with crypto.getRandomValues; they are kept unsealed in kv, so the person types only the
+  // passphrase). Without it the account must exist. The passphrase is used once here and not kept.
+  async function openState(opts) {
+    opts = opts || {};
+    var provider = opts.provider || defaultProvider();
+    var U = utote();
+    var m = manifest();
+    if (opts.create) checkPassphrase(opts.password);   // before anything is written
+    var store = await connect(provider);
+    var account = await kvGet(store, 'account');
+    var common = { collections: keyed(m), plain: plainNames(m), accept: [] };   // accept: [] keeps no device copy: the passphrase is typed on each visit
+    if (opts.create) {
+      if (account !== undefined) throw fail('already-set-up', 'A store already exists in this browser.');
+      var made = await U.setUp(store, Object.assign({ password: opts.password }, common));
+      await store.kv.set('account', JSON.stringify(made.kit.account));
+      await store.kv.set('secretKey', JSON.stringify(made.kit.secretKey));
+      return makeState(store);
+    }
+    if (account === undefined) throw fail('not-set-up', 'No store has been set up in this browser.');
+    var secretKey = await kvGet(store, 'secretKey');
+    try {
+      await U.unlock(store, Object.assign({
+        ui: { askSecret: async function () { return { account: account, password: opts.password, secretKey: secretKey }; } },
+      }, common));
+    } catch (e) {
+      if (e && (e.code === 'wrong_secret' || e.code === 'bad_input')) throw fail('wrong-passphrase', 'That passphrase did not open the store.');
+      throw e;
+    }
+    return makeState(store);
+  }
+
+  // Erase everything: every collection, the kv settings, the account id and the Secret Key, and the version floors that the
+  // library keeps in localStorage (a left-over floor would look like a rollback to the next store). No passphrase needed.
+  async function eraseAll(provider) {
+    provider = provider || defaultProvider();
+    await provider.backend.clear();
+    var ls = globalThis.localStorage;
+    if (ls) {
+      var names = [];
+      for (var i = 0; i < ls.length; i++) names.push(ls.key(i));
+      names.forEach(function (n) { if (n && n.indexOf('ds-') === 0) ls.removeItem(n); });
+    }
+  }
+
+  g.store = { openState: openState, checkPassphrase: checkPassphrase, hasAccount: hasAccount, eraseAll: eraseAll };
+})();

@@ -1,0 +1,14 @@
+{
+  "app": "ttwui",
+  "schema": 1,
+  "title": "ttwui",
+  "needs": {
+    "kv": {},
+    "docs": {
+      "backends": { "key": "backends/{id}" },
+      "threads": { "key": "threads/{id}" },
+      "roles": { "key": "roles/{role}", "sealed": false },
+      "keyring": { "key": "{kind}/{who}/{what}", "clear": ["pub", "epk"] }
+    }
+  }
+}

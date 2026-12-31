@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
 import { loadScripts } from './load.mjs';
 import { FILES, KEY, TURBO, GEMMA, device, piece, finish, DONE, frame, paths, chatBody } from './fake-device.mjs';
 
+globalThis.crypto = globalThis.crypto || webcrypto;   // Node 18 has no global crypto
 const load = () => loadScripts([...FILES, 'tools/chat.js']);
 const tick = () => new Promise((r) => setImmediate(r));
 
