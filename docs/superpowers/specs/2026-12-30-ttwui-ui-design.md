@@ -32,6 +32,12 @@ The owner decided these rules on 2026-12-30:
 **Three browser limits, and who solves them.** A browser limits a page that calls a different origin. The owner solves these limits; the builder does not. The owner’s plan on 2026-12-30:
 
 1. **Cross-origin calls to the device.** The owner's method is `ttwui-serve`, the proxy that is merged in this repository. It is an option beside a direct call, behind the transport module. The transport module reads the base address of each service from configuration, so the choice is a setting, not a screen.
+
+   **Decision, 2026-12-30 (the owner's local time):** name three cross-origin methods behind the one transport module.
+
+   - (a) `ttwui-serve`, the proxy that is merged in this repository.
+   - (b) A small host app, for example a PHP script, that serves the static page with the right CORS headers and takes parameters.
+   - (c) A Tiiny app or agent that handles the device connection. This one is under research.
 2. **HTTP and HTTPS.** The device can serve both. ttwui will also ship as a Tiiny app. A Tiiny app has a built-in route to the device.
 3. **Origins of the store and of MCP servers.** The owner may add a page that prepares the configuration for a site that is almost static. This is not decided.
 
