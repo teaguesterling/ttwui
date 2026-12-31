@@ -142,6 +142,44 @@ def _post_redirect(serve, code):
         rec.stop()
 
 
+class _Scripted:
+    """An allowlist that allows these (method, path) pairs and nothing else."""
+
+    def __init__(self, *pairs):
+        self.pairs = set(pairs)
+
+    def allows(self, method, path):
+        return (method, path) in self.pairs
+
+
+def test_a_followed_hop_is_checked_against_the_allowlist(start_serve):
+    rec = _Recorder(302)                 # GET /a answers 302 to /b
+    try:
+        h = {"X-Ttwui-Target": "http://" + rec.addr, "Authorization": "Bearer " + KEY}
+        s = start_serve(allowlist=_Scripted(("GET", "/a")))
+        st, _, body = s.request("GET", "/proxy/kitchen/a", h)
+        assert st == 403 and json.loads(body) == {"error": "path_not_allowed"}
+        assert [r[1] for r in rec.seen] == ["/a"]          # /b was never requested
+        s2 = start_serve(allowlist=_Scripted(("GET", "/a"), ("GET", "/b")))
+        st, _, body = s2.request("GET", "/proxy/kitchen/a", h)
+        assert st == 200 and body == b"ok"
+        assert [r[1] for r in rec.seen] == ["/a", "/a", "/b"]
+    finally:
+        rec.stop()
+
+
+def test_a_hop_after_a_post_is_checked_as_a_get(start_serve):
+    rec = _Recorder(303)                 # POST /a answers 303; the hop is GET /b
+    try:
+        h = {"X-Ttwui-Target": "http://" + rec.addr, "Authorization": "Bearer " + KEY}
+        s = start_serve(allowlist=_Scripted(("POST", "/a"), ("POST", "/b")))
+        assert s.request("POST", "/proxy/kitchen/a", h, b"{}")[0] == 403       # POST /b would not be the hop
+        s2 = start_serve(allowlist=_Scripted(("POST", "/a"), ("GET", "/b")))
+        assert s2.request("POST", "/proxy/kitchen/a", h, b"{}")[0] == 200
+    finally:
+        rec.stop()
+
+
 @pytest.mark.parametrize("code", [301, 302, 303])
 def test_post_redirect_becomes_get_without_body(serve, code):
     st, body, seen = _post_redirect(serve, code)

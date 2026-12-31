@@ -388,8 +388,14 @@ def make_handler():
                         hops += 1
                         if nxt is None or hops > MAX_HOPS:
                             return self._json(502, {"error": "redirect_refused"})
-                        path = nxt
+                        next_method = method
                         if resp.status == 303 or (resp.status in (301, 302) and method == "POST"):
+                            next_method = "GET"
+                        # the device chose this path: it must be on the allowlist too
+                        if not self.server.allowlist.allows(next_method, nxt):
+                            return self._json(403, {"error": "path_not_allowed"})
+                        path = nxt
+                        if next_method != method:
                             method, body = "GET", None
                             headers = {k: v for k, v in headers.items() if k != "Content-Type"}
                         continue
