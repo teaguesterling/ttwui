@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manage on a phone: a section list</title>
+<link rel="stylesheet" href="ttwui.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&family=Nunito:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="tt" data-theme="deepfield" data-mode="light" style="width: 390px; height: 844px; display: flex; flex-direction: column">
+<div class="top" style="padding: 8px 12px"><span class="brand">ttwui</span><span style="flex-grow: 1"></span><a class="btn q i" href="DevicesMenu.html" aria-label="Devices. attic is not reachable." title="Devices. attic is not reachable." style="position: relative"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span class="dot down" style="position: absolute; top: 7px; right: 5px"></span></a><a class="btn q i" href="Settings.html" aria-label="Settings" title="Settings"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></a></div>
+<div style="flex-grow: 1; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+<h1 style="font-size: 20px">Manage</h1>
+<div><label class="lbl" for="sec">Section</label><select class="in" id="sec"><option>Devices and models</option><option selected>MCP Capabilities</option><option>Agents</option><option>Templates</option><option>Stores</option></select></div>
+<p class="small mute">Things a model can use during a chat. ttwui keeps them in your utote store.</p>
+<a class="item" href="ManageTools.html"><span><b>home-files</b><span class="foot" style="display: block">MCP file · 4 capabilities · connected</span></span></a>
+<a class="item" href="ManageTools.html"><span><b>calendar</b><span class="foot" style="display: block; color: var(--bad)">MCP file · could not start</span></span></a>
+<a class="item" href="ManageTools.html"><span><b>unit-convert</b><span class="foot" style="display: block">One definition</span></span></a>
+<button class="btn">Add an MCP file</button><button class="btn">Write a definition</button>
+<p class="foot">Agents, Templates and Stores use the same pattern on a phone: a list, then one screen for the item you tap.</p>
+</div>
+<nav class="btabs" aria-label="Modes">
+<a href="ThreadPhone.html">Chat</a>
+<a href="ToolsPhone.html">Tools</a>
+<a href="StatusPhone.html">Status</a>
+<a class="on" href="ManagePhone.html">Manage</a>
+</nav>
+</div>
+<script>
+/* Layout reference only. Add ?theme=duck&mode=dark to the address to change the look. */
+(function(){var p=new URLSearchParams(location.search),r=document.querySelector('.tt');if(!r)return;
+if(p.get('theme'))r.setAttribute('data-theme',p.get('theme'));if(p.get('mode'))r.setAttribute('data-mode',p.get('mode'));})();
+</script>
+</body>
+</html>

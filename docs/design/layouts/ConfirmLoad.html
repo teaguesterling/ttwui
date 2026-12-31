@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Confirm: load a model that unloads another</title>
+<link rel="stylesheet" href="ttwui.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&family=Nunito:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="tt" data-theme="deepfield" data-mode="light" style="width: 390px; height: 844px; display: flex; flex-direction: column">
+<div aria-hidden="true" style="opacity: 0.35; display: flex; flex-direction: column">
+<div class="top" style="padding: 8px 12px; min-height: 60px"><span class="brand">ttwui</span><span style="flex-grow: 1"></span><span class="small">Rank passages</span></div>
+<div style="padding: 12px; display: flex; flex-direction: column; gap: 10px"><div class="card"><span class="lbl">Run on</span><span class="small mute">Best available</span></div></div>
+</div>
+<span style="flex-grow: 1"></span>
+<div class="sheet" role="dialog" aria-labelledby="ttl">
+<h1 id="ttl" style="font-size: 19px">A device must unload a model to run this</h1>
+<p>Rank passages needs <b>ranker-large</b>. No device has it loaded. kitchen is the best choice, but it does not have room next to the model that is loaded now.</p>
+<div>
+<div class="kv"><span>Loaded on kitchen: qwen3-vl-8b</span><span>6.2 GB</span></div>
+<div class="kv"><span>ranker-large needs</span><span>7.1 GB</span></div>
+<div class="kv"><span>kitchen has</span><span>11 GB</span></div>
+</div>
+<div class="note warn"><p class="small"><b>kitchen will unload qwen3-vl-8b.</b> The threads Receipt scan and Dinner ideas use it. They load it again on their next message. Each load takes about 20 seconds.</p></div>
+<a class="btn p" href="Tools.html">Unload qwen3-vl-8b and run</a>
+<a class="btn" href="Tools.html">Choose another device</a>
+<a class="btn" href="Tools.html">Cancel</a>
+</div>
+</div>
+<script>
+/* Layout reference only. Add ?theme=duck&mode=dark to the address to change the look. */
+(function(){var p=new URLSearchParams(location.search),r=document.querySelector('.tt');if(!r)return;
+if(p.get('theme'))r.setAttribute('data-theme',p.get('theme'));if(p.get('mode'))r.setAttribute('data-mode',p.get('mode'));})();
+</script>
+</body>
+</html>

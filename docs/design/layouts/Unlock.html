@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unlock keys, failed attempt</title>
+<link rel="stylesheet" href="ttwui.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&family=Nunito:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="tt" data-theme="deepfield" data-mode="light" style="width: 390px; height: 844px; display: flex; flex-direction: column">
+<div class="top" style="padding: 8px 12px; min-height: 60px"><span class="brand">ttwui</span><span style="flex-grow: 1"></span><span class="tag">Keys are locked</span></div>
+<div style="padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<div><h1 style="font-size: 22px">Unlock your keys</h1><p class="mute">This browser holds keys for kitchen, garage and attic. Your passphrase opens them.</p></div>
+<div><label class="lbl" for="pass">Passphrase</label><input class="in" id="pass" type="password" autocomplete="current-password" value="xxxxxxxx" style="border-color: var(--bad)" aria-describedby="err"></div>
+<div class="note bad" id="err"><p><b>That passphrase did not open your keys.</b> Check Caps Lock and the keyboard language, then try again.</p></div>
+<a class="btn p" href="ThreadPhone.html">Unlock</a>
+<div class="note" style="margin-top: 12px">
+<p class="small"><b>Forgot the passphrase?</b> There is no way to recover it. You can erase the locked keys and paste each device key again. Your threads are kept.</p>
+<button class="btn d">Erase keys and start again</button>
+</div>
+</div>
+</div>
+<script>
+/* Layout reference only. Add ?theme=duck&mode=dark to the address to change the look. */
+(function(){var p=new URLSearchParams(location.search),r=document.querySelector('.tt');if(!r)return;
+if(p.get('theme'))r.setAttribute('data-theme',p.get('theme'));if(p.get('mode'))r.setAttribute('data-mode',p.get('mode'));})();
+</script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat thread with tool cards</title>
+<link rel="stylesheet" href="ttwui.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&family=Nunito:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="tt" data-theme="deepfield" data-mode="light" style="min-height: 960px; display: flex; flex-direction: column; position: relative">
+<div class="top">
+<span class="brand">ttwui</span>
+<nav class="modes" aria-label="Modes">
+<a class="mode on" href="Main.html">Chat</a>
+<a class="mode" href="Tools.html">Tools</a>
+<a class="mode" href="Status.html">Status</a>
+<a class="mode" href="Manage.html">Manage</a>
+</nav>
+<span style="flex-grow: 1"></span>
+<button class="btn q i" aria-label="Devices. attic is not reachable." title="Devices. attic is not reachable." style="position: relative"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span class="dot down" style="position: absolute; top: 7px; right: 5px"></span></button>
+<a class="btn q i" href="Settings.html" aria-label="Settings" title="Settings"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></a>
+</div>
+
+<div class="app" data-side="auto" style="display: flex; flex-wrap: wrap; flex-grow: 1">
+<div class="side">
+<div class="row" style="justify-content: space-between"><h2 class="h">Threads</h2><button class="btn q" aria-label="Hide threads" title="Hide threads" style="padding: 0; width: 44px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="14" height="12" rx="2"/><path d="M7 3v12"/></svg></button></div>
+<a class="item on" href="Main.html"><span><b>Receipt scan</b><span class="foot" style="display: block">4 items</span></span></a>
+<a class="item" href="Main.html"><span><b>Dinner ideas</b><span class="foot" style="display: block">12 items</span></span></a>
+<a class="item" href="Main.html"><span><b>Voice memos</b><span class="foot" style="display: block">3 items</span></span></a>
+<a class="item" href="Main.html"><span><b>Scratch</b><span class="foot" style="display: block">Tool results not sent to a thread</span></span></a>
+<button class="btn" style="margin-top: 6px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg> New thread</button>
+</div>
+<div class="sidec"><button class="btn q" aria-label="Show threads" title="Show threads" style="padding: 0; width: 44px"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="3" width="14" height="12" rx="2"/><path d="M7 3v12"/></svg></button><span class="sidec-l h">Threads</span></div>
+<main style="flex: 999 1 560px; min-width: 0; padding: 14px 20px; display: flex; flex-direction: column; gap: 12px">
+<div class="row">
+<h1 style="font-size: 20px">Receipt scan</h1>
+<span style="flex-grow: 1"></span>
+<button class="btn i"  aria-label="Select parts of the thread" title="Select parts of the thread"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9"/></svg></button>
+<a class="btn i" href="SaveSheet.html" aria-label="Save the thread" title="Save the thread"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v17l-6-4-6 4z"/></svg></a><button class="btn i" aria-label="Download the thread" title="Download the thread"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button>
+</div>
+<div class="tc">
+<div class="tc-h"><b>Read text from an image</b><span class="mono mute">scan</span></div>
+<div class="tc-b">
+<div class="row" style="align-items: flex-start; flex-wrap: nowrap; gap: 12px">
+<div style="width: 120px; height: 96px; flex: none; border-radius: 8px; background: var(--chip); display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--mute)">receipt.jpg</div>
+<pre class="pre" style="flex-grow: 1">Corner Market
+Oat milk   3.49
+Eggs       4.20
+TOTAL      7.69</pre>
+</div>
+<div class="row"><button class="btn i"  aria-label="Copy text" title="Copy text"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button><button class="btn i"  aria-label="Run again" title="Run again"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg></button><a class="btn i" href="SaveSheet.html" aria-label="Save to your store" title="Save to your store"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v17l-6-4-6 4z"/></svg></a><button class="btn i" aria-label="Download to this device" title="Download to this device"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button></div>
+</div>
+<div class="tc-f">kitchen · 2.1 s · no model change · the model in this thread can read this result</div>
+</div>
+<div class="msg u">Which of these is the dairy-free item, and what is the total without it?</div>
+<div class="tc"><div class="tc-h"><b>The model used an MCP capability</b><span class="mono mute">unit-convert</span></div><div class="tc-f">kitchen · 0.2 s · allowed by the agent Kitchen helper</div></div>
+<div class="msg">The dairy-free item is the oat milk (3.49). Without it the total is 4.20.<span class="foot" style="display: block; margin-top: 4px">kitchen · qwen3-vl-8b · 38 tokens · saved to home</span></div>
+<div class="tc">
+<div class="tc-h"><b>Speak text</b><span class="mono mute">say</span></div>
+<div class="tc-b">
+<div class="row" style="flex-wrap: nowrap">
+<button class="btn" aria-label="Play audio"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5v11l9-5.5z" fill="currentColor"/></svg></button>
+<div class="meter" style="flex-grow: 1"><span style="width: 35%"></span></div>
+<span class="small mute">0:03</span>
+<a class="btn i" href="SaveSheet.html" aria-label="Save to your store" title="Save to your store"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v17l-6-4-6 4z"/></svg></a><button class="btn i" aria-label="Download to this device" title="Download to this device"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg></button>
+</div>
+</div>
+<div class="tc-f">garage · 1.4 s · loaded a voice model, nothing was unloaded</div>
+</div>
+<div class="note"><div class="row" style="justify-content: space-between"><span><b>Waiting.</b> Each device runs one request at a time. Yours is next on kitchen.</span><button class="btn">Cancel</button></div></div>
+<span style="flex-grow: 1"></span>
+<div class="row" style="flex-wrap: nowrap; position: relative">
+
+<button class="btn i" aria-label="Attach a file, a result or a URL" title="Attach a file, a result or a URL"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg></button>
+<a class="btn i" href="MessageOptions.html" aria-label="Options" title="Options"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></a>
+<label for="msg" style="position: absolute; left: -9999px">Message</label>
+<input class="in" id="msg" type="text" placeholder="Ask a question" style="flex-grow: 1">
+<a class="btn" href="AttachMenu.html" aria-label="Send as: chat. Change the tool." title="Send as: chat. Change the tool." style="padding: 0 8px; flex: none; gap: 2px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></a>
+<button class="btn p i"  aria-label="Send" title="Send"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+</div>
+<p class="foot" style="text-align: right">Agent: Kitchen helper · model: smart · MCP: unit-convert · best available device · recorded</p>
+</main>
+</div>
+</div>
+<script>
+/* Layout reference only. Add ?theme=duck&mode=dark to the address to change the look. */
+(function(){var p=new URLSearchParams(location.search),r=document.querySelector('.tt');if(!r)return;
+if(p.get('theme'))r.setAttribute('data-theme',p.get('theme'));if(p.get('mode'))r.setAttribute('data-mode',p.get('mode'));})();
+</script>
+</body>
+</html>

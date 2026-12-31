@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Error states and their wording</title>
+<link rel="stylesheet" href="ttwui.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&family=Nunito:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="tt" data-theme="deepfield" data-mode="light" style="width: 1280px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div><h1 style="font-size: 22px">Error states</h1><p class="mute">Each one says what happened, what it means for you, and the next step. The first six are the ones you asked for. The last three are ones I added.</p></div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px">
+<div class="col"><h2 class="h">1. A device is down</h2><div class="note bad"><p><b>ttwui cannot reach attic.</b> It may be off, asleep or on another network. It last answered 14 minutes ago.</p><div class="row"><button class="btn">Try again</button><button class="btn">Check the address</button></div></div></div>
+<div class="col"><h2 class="h">2. System route blocked in static mode</h2><div class="note warn"><p><b>Disk and device details are not available on this page.</b> The browser blocks them in static mode. Chat and tools still work.</p><div class="row"><button class="btn">How to start server mode</button></div></div></div>
+<div class="col"><h2 class="h">3. Queue is full</h2><div class="note warn"><p><b>No device could take this request.</b> kitchen and garage are busy. Yours was not sent.</p><div class="row"><button class="btn">Try again</button></div></div></div>
+<div class="col"><h2 class="h">4. Answer was cut</h2><div class="note bad"><p><b>This answer was cut off at 512 tokens.</b> It is not complete.</p><div class="row"><button class="btn p">Continue with 2048 tokens</button><button class="btn">Change the limit</button></div></div></div>
+<div class="col"><h2 class="h">5. Key was rejected</h2><div class="note bad"><p><b>kitchen did not accept this key.</b> Nothing was saved. Copy the key again from the device's settings page and paste it here.</p><div class="row"><button class="btn">Paste a new key</button></div></div></div>
+<div class="col"><h2 class="h">6. Unlock failed</h2><div class="note bad"><p><b>That passphrase did not open your keys.</b> Check Caps Lock and the keyboard language, then try again.</p><div class="row"><button class="btn">Try again</button><button class="btn d">Erase keys and start again</button></div></div></div>
+<div class="col"><h2 class="h">7. Added: answer stopped part way</h2><div class="note bad"><p><b>The connection to kitchen dropped during this answer.</b> The text above is not complete.</p><div class="row"><button class="btn">Ask again</button></div></div></div>
+<div class="col"><h2 class="h">8. Added: a model did not load</h2><div class="note bad"><p><b>kitchen could not load whisper-large.</b> qwen3-vl-8b was unloaded first and is not loaded now.</p><div class="row"><button class="btn">Load qwen3-vl-8b again</button><button class="btn">Try whisper-large again</button></div></div></div>
+<div class="col"><h2 class="h">9. Added: saved keys are gone</h2><div class="note warn"><p><b>This browser no longer has your keys.</b> The browser's site data was cleared. Your devices are not changed. Paste each key again.</p><div class="row"><button class="btn">Add a device</button></div></div></div>
+</div>
+<p class="small mute">In static mode the browser gives the same failure for "blocked" and "device is down". Rule: if a model route on the device answers and a system route fails, show number 2. If both fail, show number 1.</p>
+</div>
+<script>
+/* Layout reference only. Add ?theme=duck&mode=dark to the address to change the look. */
+(function(){var p=new URLSearchParams(location.search),r=document.querySelector('.tt');if(!r)return;
+if(p.get('theme'))r.setAttribute('data-theme',p.get('theme'));if(p.get('mode'))r.setAttribute('data-mode',p.get('mode'));})();
+</script>
+</body>
+</html>

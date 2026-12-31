@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Status on a phone</title>
+<link rel="stylesheet" href="ttwui.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&family=Nunito:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="tt" data-theme="deepfield" data-mode="light" style="width: 390px; min-height: 1330px; display: flex; flex-direction: column">
+<div class="top" style="padding: 8px 12px"><span class="brand">ttwui</span><span style="flex-grow: 1"></span><a class="btn q i" href="DevicesMenu.html" aria-label="Devices. attic is not reachable." title="Devices. attic is not reachable." style="position: relative"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span class="dot down" style="position: absolute; top: 7px; right: 5px"></span></a><a class="btn q i" href="Settings.html" aria-label="Settings" title="Settings"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></a></div>
+<div style="flex-grow: 1; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+<h1 style="font-size: 20px">Status</h1>
+<div class="card"><div class="row" style="justify-content: space-between"><h2 style="font-size: 16px">kitchen</h2><span class="tag">Ready</span></div>
+<div class="kv"><span>Processor in use</span><span>41%</span></div><div class="meter"><span style="width: 41%"></span></div><div class="kv"><span>Disk used</span><span>Needs server mode</span></div><div class="kv"><span>Model loaded</span><span>qwen3-vl-8b</span></div><div class="kv"><span>Requests</span><span>None running</span></div><div class="kv"><span>Tokens this week</span><span>1.24 M</span></div>
+<div class="row" style="justify-content: space-between"><span class="small">2 updates are ready</span><a class="btn" href="ManagePhone.html">See updates</a></div></div>
+<div class="card"><div class="row" style="justify-content: space-between"><h2 style="font-size: 16px">garage</h2><span class="tag load">Loading a model</span></div>
+<div class="kv"><span>Processor in use</span><span>88%</span></div><div class="meter"><span style="width: 88%"></span></div><div class="kv"><span>Disk used</span><span>Needs server mode</span></div><div class="kv"><span>Loading</span><span>whisper-large · 60%</span></div><div class="kv"><span>Requests</span><span>1 running, 1 waiting</span></div><div class="kv"><span>Tokens this week</span><span>310 k</span></div></div>
+<div class="card"><div class="row" style="justify-content: space-between"><h2 style="font-size: 16px">attic</h2><span class="tag chg">Not reachable</span></div>
+<p>ttwui cannot reach attic. It may be off, asleep or on another network. It last answered 14 minutes ago.</p>
+<div class="row"><button class="btn">Try again</button><a class="btn" href="ManagePhone.html">Check the address</a></div></div>
+<div class="note warn"><p class="small"><b>Disk and device details are not available on this page.</b> The browser blocks them in static mode. Chat and tools still work.</p><a class="btn" href="Settings.html">How to start server mode</a></div>
+<div class="card"><h2 class="h">Would a model fit?</h2>
+<label for="fitm" style="position: absolute; left: -9999px">Model</label><select class="in" id="fitm"><option>whisper-large</option></select><button class="btn p">Check all devices</button>
+<div class="kv"><span>kitchen</span><span>Fits after unloading qwen3-vl-8b</span></div><div class="kv"><span>garage</span><span>Already loading it</span></div><div class="kv"><span>attic</span><span><span class="mute">Not reachable</span></span></div></div>
+</div>
+<nav class="btabs" aria-label="Modes">
+<a href="ThreadPhone.html">Chat</a>
+<a href="ToolsPhone.html">Tools</a>
+<a class="on" href="StatusPhone.html">Status</a>
+<a href="ManagePhone.html">Manage</a>
+</nav>
+</div>
+<script>
+/* Layout reference only. Add ?theme=duck&mode=dark to the address to change the look. */
+(function(){var p=new URLSearchParams(location.search),r=document.querySelector('.tt');if(!r)return;
+if(p.get('theme'))r.setAttribute('data-theme',p.get('theme'));if(p.get('mode'))r.setAttribute('data-mode',p.get('mode'));})();
+</script>
+</body>
+</html>
