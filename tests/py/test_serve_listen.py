@@ -3,6 +3,7 @@ import http.client
 import shutil
 import ssl
 import subprocess
+import time
 
 import pytest
 
@@ -92,6 +93,10 @@ def test_password_is_not_in_the_log(start_serve, capfd):
     s.request("GET", "/", _basic(PW))
     s.request("GET", "/", _basic("wrong-password-9"))
     s.request("GET", "/")
+    # the server writes its log line after the response, so wait for the third line (no sleep)
+    deadline = time.monotonic() + 5
+    while s.log.getvalue().count("\n") < 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
     text = s.log.getvalue()
     out, err = capfd.readouterr()
     assert text.count("\n") == 3                         # a log that is empty proves nothing
