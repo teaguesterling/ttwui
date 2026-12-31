@@ -10,7 +10,7 @@ M = serve_module()
 
 
 def _h(stub, host):
-    return {"Host": host, "X-Ttwui-Target": "http://" + stub.addr, "Authorization": "Bearer " + KEY}
+    return {"Host": host, "X-Ttwui-Target": "http://" + stub.addr, "X-Ttwui-Device-Auth": "Bearer " + KEY}
 
 
 BAD = ["evil.example", "evil.example:80", "127.0.0.1.evil.example", "localhost.evil.example",

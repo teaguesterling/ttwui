@@ -81,7 +81,8 @@ test('serve builds the proxy url with the target header and no key in the url', 
   const c = f.calls[0];
   assert.equal(c.url, 'http://127.0.0.1:9000/proxy/kitchen/v1/chat/completions');
   assert.equal(headerOf(c.init, 'X-Ttwui-Target'), 'http://192.0.2.7:8080');
-  assert.equal(headerOf(c.init, 'Authorization'), 'Bearer ' + KEY);
+  assert.equal(headerOf(c.init, 'X-Ttwui-Device-Auth'), 'Bearer ' + KEY, 'through ttwui-serve the key travels in the device header');
+  assert.equal(headerOf(c.init, 'Authorization'), undefined, 'Authorization is the page password\'s, never the key\'s');
   assert.ok(!c.url.includes(KEY));
 });
 
@@ -343,7 +344,7 @@ test('a backend object with a made-up address or key but a known id still goes t
       { base: 'v1', method: 'GET', path: '/models' });
     const c = f.calls[0];
     assert.ok(!c.url.includes('evil'), c.url);
-    assert.equal(headerOf(c.init, 'Authorization'), 'Bearer ' + KEY);
+    assert.equal(headerOf(c.init, config === DIRECT ? 'Authorization' : 'X-Ttwui-Device-Auth'), 'Bearer ' + KEY);
     assert.ok(config === DIRECT ? c.url.startsWith('http://192.0.2.7:8080/') : headerOf(c.init, 'X-Ttwui-Target') === 'http://192.0.2.7:8080');
   }
 });
@@ -375,16 +376,18 @@ test('req carries no address or key field and one that is added is ignored', asy
   await mk(DIRECT, f).send({ id: 'kitchen' }, {
     base: 'v1', method: 'GET', path: '/models',
     address: 'evil.example.test', key: 'made-up-key', url: 'http://evil.example.test/', scheme: 'https', target: 'http://evil',
-    headers: { Authorization: 'Bearer made-up-key', 'x-ttwui-target': 'http://evil', Accept: 'text/event-stream' },
+    headers: { Authorization: 'Bearer made-up-key', 'x-ttwui-target': 'http://evil', 'X-Ttwui-Device-Auth': 'Bearer made-up-key', Accept: 'text/event-stream' },
   });
   const c = f.calls[0];
   assert.equal(c.url, 'http://192.0.2.7:8080/v1/models');
   assert.equal(headerOf(c.init, 'Authorization'), 'Bearer ' + KEY);
   assert.equal(headerOf(c.init, 'X-Ttwui-Target'), undefined, 'direct sends no target header');
+  assert.equal(headerOf(c.init, 'X-Ttwui-Device-Auth'), undefined, 'direct sends no device header');
   assert.equal(headerOf(c.init, 'Accept'), 'text/event-stream', 'a harmless caller header stays');
   const s = fakeFetch();
-  await mk(SERVE, s).send({ id: 'kitchen' }, { base: 'v1', method: 'GET', path: '/models', headers: { 'X-TTWUI-Target': 'http://evil' } });
+  await mk(SERVE, s).send({ id: 'kitchen' }, { base: 'v1', method: 'GET', path: '/models', headers: { 'X-TTWUI-Target': 'http://evil', 'x-ttwui-device-auth': 'Bearer made-up-key' } });
   assert.equal(headerOf(s.calls[0].init, 'X-Ttwui-Target'), 'http://192.0.2.7:8080');
+  assert.equal(headerOf(s.calls[0].init, 'X-Ttwui-Device-Auth'), 'Bearer ' + KEY, 'a caller cannot set the device header');
 });
 
 test('the key is in no url, in no error message and in no log line (spy on console)', async (t) => {
@@ -453,15 +456,16 @@ test('a dot inside a name and a model id made by encodeURIComponent are accepted
   assert.ok(f.calls[1].url.endsWith('/models/Qwen%2FQwen3.6-35B-A3B-Turbo/unload_candidate'), f.calls[1].url);
 });
 
-test('the headers of a call are the caller\'s, Content-Type and Authorization: the key is in no other header', async () => {
+test('the headers of a call are the caller\'s and Content-Type, plus the one key header (Authorization direct, X-Ttwui-Device-Auth through serve): the key is in no other header', async () => {
   for (const cfg of [DIRECT, SERVE]) {
     const f = fakeFetch();
     await mk(cfg, f).send({ id: 'kitchen' }, { base: 'v1', method: 'POST', path: '/chat/completions', body: { a: 1 }, headers: { 'X-Probe': 'yes', authorization: 'Bearer other' } });
     const h = f.calls[0].init.headers;
     const names = Object.keys(h).map((n) => n.toLowerCase()).sort();
-    assert.deepEqual(names, cfg.method === 'serve' ? ['authorization', 'content-type', 'x-probe', 'x-ttwui-target'] : ['authorization', 'content-type', 'x-probe']);
+    assert.deepEqual(names, cfg.method === 'serve' ? ['content-type', 'x-probe', 'x-ttwui-device-auth', 'x-ttwui-target'] : ['authorization', 'content-type', 'x-probe']);
     for (const [n, v] of Object.entries(h)) {
-      if (n.toLowerCase() !== 'authorization') assert.ok(!String(v).includes(KEY), n + ' holds the key');
+      const keyHeader = cfg.method === 'serve' ? 'x-ttwui-device-auth' : 'authorization';
+      if (n.toLowerCase() !== keyHeader) assert.ok(!String(v).includes(KEY), n + ' holds the key');
       else assert.equal(v, 'Bearer ' + KEY);
     }
   }

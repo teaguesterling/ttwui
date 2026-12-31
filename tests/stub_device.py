@@ -111,6 +111,7 @@ class StubDevice:
             def _log(self, body):
                 auth = self.headers.get("Authorization")
                 stub.last_auth = auth
+                stub.last_headers = {k.lower(): v for k, v in self.headers.items()}   # test aid
                 if body and not urlsplit(self.path).path.startswith("/api/v1/account/"):
                     stub.last_body = body   # never the unlock body, which holds a key
                 stub.requests.append({"method": self.command, "path": self.path,

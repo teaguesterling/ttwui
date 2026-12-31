@@ -23,7 +23,7 @@ def _raw(serve, data, read=4096):
 
 
 def _h(stub, **extra):
-    h = {"X-Ttwui-Target": "http://" + stub.addr, "Authorization": "Bearer " + KEY}
+    h = {"X-Ttwui-Target": "http://" + stub.addr, "X-Ttwui-Device-Auth": "Bearer " + KEY}
     h.update(extra)
     return h
 

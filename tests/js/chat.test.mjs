@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
 import { loadScripts } from './load.mjs';
 import { FILES, KEY, TURBO, GEMMA, device, piece, finish, DONE, frame, paths, chatBody } from './fake-device.mjs';
 
+globalThis.crypto = globalThis.crypto || webcrypto;   // Node 18 has no global crypto
 const load = () => loadScripts([...FILES, 'tools/chat.js']);
 const tick = () => new Promise((r) => setImmediate(r));
 
@@ -315,4 +317,21 @@ test('an answer that echoes a secret of the environment is stored without it', a
   const events = await run(t, { prompt: 'what is it', thread: 't1' }, ctx);
   assert.ok(!JSON.stringify(threads.puts).includes(KEY), 'stored');
   assert.ok(!JSON.stringify(lastThread(events)).includes(KEY), 'in the view thread');
+});
+
+test('a view that stops reading early (return) still gets the user record saved (N3)', async () => {
+  for (const stopAt of ['record', 'piece']) {
+    const { t, ctx, threads } = setup();
+    const it = t.tools.chat.run({ prompt: 'hi', thread: 't1' }, ctx);
+    for (;;) {
+      const { value, done } = await it.next();
+      assert.ok(!done, 'the stream ended before ' + stopAt);
+      if (value.type === stopAt) break;
+    }
+    await it.return();
+    const th = threads.map.get('t1');
+    assert.ok(th, 'nothing was saved when the view stopped at ' + stopAt);
+    assert.equal(th.records[0].kind, 'user');
+    assert.equal(th.records[0].text, 'hi');
+  }
 });

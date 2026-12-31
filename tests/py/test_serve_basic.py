@@ -7,7 +7,7 @@ from tests.stub_device import KEY
 
 
 def _hdr(stub, **extra):
-    h = {"X-Ttwui-Target": "http://" + stub.addr, "Authorization": "Bearer " + KEY}
+    h = {"X-Ttwui-Target": "http://" + stub.addr, "X-Ttwui-Device-Auth": "Bearer " + KEY}
     h.update(extra)
     return h
 

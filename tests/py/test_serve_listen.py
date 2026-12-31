@@ -74,7 +74,7 @@ def test_password_gate_on_pages(start_serve):
 
 def test_password_gate_on_proxy_before_any_connection(start_serve, stub):
     s = start_serve(password=PW)
-    h = {"X-Ttwui-Target": "http://" + stub.addr, "Authorization": "Bearer " + KEY}
+    h = {"X-Ttwui-Target": "http://" + stub.addr, "X-Ttwui-Device-Auth": "Bearer " + KEY}
     assert s.request("GET", "/proxy/", {})[0] == 401
     assert s.request("GET", "/proxy/kitchen/v1/models", h)[0] == 401
     assert stub.requests == []

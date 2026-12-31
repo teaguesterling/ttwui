@@ -96,3 +96,24 @@ test('a long line in many chunks is not rescanned from its start on every chunk'
   assert.equal(out[0].data.length, 3000 * 1024);
   assert.ok(Date.now() - t0 < 2000, 'took ' + (Date.now() - t0) + ' ms');
 });
+
+test('the limit holds for a line that never ends (the no-newline branch)', async () => {
+  const mb = 'x'.repeat(1024 * 1024);
+  await assert.rejects(all(stream(['data: ', mb, mb, mb, mb, mb])), (e) => e.code === 'line-too-long');
+});
+
+test('the limit holds for a line that ends inside one chunk (the completed-line branch)', async () => {
+  const big = 'data: ' + 'x'.repeat(5 * 1024 * 1024) + '\n\n';
+  await assert.rejects(all(stream([big])), (e) => e.code === 'line-too-long');
+});
+
+test('a CR at the end of one chunk, then a chunk of only LF, then a bare LF: the blank line still ends the event (N4)', async () => {
+  const out = await all(stream(['data: a\r', '\n', '\n', 'data: b\n\n']));
+  assert.deepEqual(out.map((e) => e.data), ['a', 'b']);
+});
+
+test('a CR at the end of the stream still ends the last line and the last event (N2)', async () => {
+  assert.deepEqual((await all(stream(['data: a\r\rdata: b\r\r']))).map((e) => e.data), ['a', 'b']);
+  assert.deepEqual((await all(stream(['data: a\r\r', 'data: b\r', '\r']))).map((e) => e.data), ['a', 'b']);
+  assert.deepEqual((await all(stream(['data: a\n\ndata: b\n\r']))).map((e) => e.data), ['a', 'b']);
+});

@@ -18,7 +18,7 @@ def serve(start_serve):
 
 
 def _h(stub, **extra):
-    h = {"X-Ttwui-Target": "http://" + stub.addr, "Authorization": "Bearer " + KEY,
+    h = {"X-Ttwui-Target": "http://" + stub.addr, "X-Ttwui-Device-Auth": "Bearer " + KEY,
          "Content-Type": "application/json"}
     h.update(extra)
     return h
@@ -55,8 +55,8 @@ def test_log_has_no_authorization_or_body(serve, stub, capfd):
 
 
 def test_log_has_no_key_on_errors(serve, stub, capfd):
-    other = {"X-Ttwui-Target": "http://127.0.0.1:1", "Authorization": "Bearer " + KEY}
-    serve.request("GET", "/proxy/kitchen/v1/models", {"Authorization": "Bearer " + KEY})        # no target
+    other = {"X-Ttwui-Target": "http://127.0.0.1:1", "X-Ttwui-Device-Auth": "Bearer " + KEY}
+    serve.request("GET", "/proxy/kitchen/v1/models", {"X-Ttwui-Device-Auth": "Bearer " + KEY})        # no target
     serve.request("GET", "/proxy/kitchen/v1/models", _h(stub, **{"X-Ttwui-Target": "ftp://x"}))  # bad target
     serve.request("GET", "/proxy/kitchen/__test/redirect?to=http%3A%2F%2F127.0.0.1%3A1%2Fx", _h(stub))
     serve.request("GET", "/proxy/kitchen/v1/models", other)                                       # upstream down

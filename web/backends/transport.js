@@ -4,7 +4,7 @@
   var g = (ns.backends = ns.backends || {});
 
   var PREFIX = { v1: '/v1', mgmt: '/api/v1' };
-  var OWN_HEADERS = ['authorization', 'x-ttwui-target'];   // set here, never taken from a caller
+  var OWN_HEADERS = ['authorization', 'x-ttwui-target', 'x-ttwui-device-auth'];   // set here, never taken from a caller
   var DEFAULT_TIMEOUT_MS = 60000;
 
   function fail(code, message) {
@@ -88,11 +88,13 @@
       Object.keys(callerHeaders).forEach(function (name) {
         if (OWN_HEADERS.indexOf(name.toLowerCase()) < 0 && typeof callerHeaders[name] === 'string') headers[name] = callerHeaders[name];
       });
-      headers.Authorization = 'Bearer ' + key;
       if (cfg.method === 'serve') {
+        // Authorization may hold the page password, so the key has its own header; ttwui-serve sets Authorization from it.
+        headers['X-Ttwui-Device-Auth'] = 'Bearer ' + key;
         url = cfg.base + '/proxy/' + encodeURIComponent(id) + tail;
         headers['X-Ttwui-Target'] = target;
       } else {
+        headers.Authorization = 'Bearer ' + key;
         url = b.scheme + '://' + urlHost(address) + tail;
       }
       var body = req.body;

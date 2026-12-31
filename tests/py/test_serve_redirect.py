@@ -26,7 +26,7 @@ def other():
 def _get(serve, stub, path, key=True):
     h = {"X-Ttwui-Target": "http://" + stub.addr}
     if key:
-        h["Authorization"] = "Bearer " + KEY
+        h["X-Ttwui-Device-Auth"] = "Bearer " + KEY
     return serve.request("GET", "/proxy/kitchen" + path, h)
 
 
@@ -135,7 +135,7 @@ def _post_redirect(serve, code):
     rec = _Recorder(code)
     try:
         st, _, body = serve.request("POST", "/proxy/kitchen/a", {
-            "X-Ttwui-Target": "http://" + rec.addr, "Authorization": "Bearer " + KEY,
+            "X-Ttwui-Target": "http://" + rec.addr, "X-Ttwui-Device-Auth": "Bearer " + KEY,
             "Content-Type": "application/json"}, '{"secret":"BODY-1"}')
         return st, body, rec.seen
     finally:
@@ -155,7 +155,7 @@ class _Scripted:
 def test_a_followed_hop_is_checked_against_the_allowlist(start_serve):
     rec = _Recorder(302)                 # GET /a answers 302 to /b
     try:
-        h = {"X-Ttwui-Target": "http://" + rec.addr, "Authorization": "Bearer " + KEY}
+        h = {"X-Ttwui-Target": "http://" + rec.addr, "X-Ttwui-Device-Auth": "Bearer " + KEY}
         s = start_serve(allowlist=_Scripted(("GET", "/a")))
         st, _, body = s.request("GET", "/proxy/kitchen/a", h)
         assert st == 403 and json.loads(body) == {"error": "path_not_allowed"}
@@ -171,7 +171,7 @@ def test_a_followed_hop_is_checked_against_the_allowlist(start_serve):
 def test_a_hop_after_a_post_is_checked_as_a_get(start_serve):
     rec = _Recorder(303)                 # POST /a answers 303; the hop is GET /b
     try:
-        h = {"X-Ttwui-Target": "http://" + rec.addr, "Authorization": "Bearer " + KEY}
+        h = {"X-Ttwui-Target": "http://" + rec.addr, "X-Ttwui-Device-Auth": "Bearer " + KEY}
         s = start_serve(allowlist=_Scripted(("POST", "/a"), ("POST", "/b")))
         assert s.request("POST", "/proxy/kitchen/a", h, b"{}")[0] == 403       # POST /b would not be the hop
         s2 = start_serve(allowlist=_Scripted(("POST", "/a"), ("GET", "/b")))
