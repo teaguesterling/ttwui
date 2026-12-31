@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manage: stores</title>
+<link rel="stylesheet" href="ttwui.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&family=Nunito:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="tt" data-theme="deepfield" data-mode="light" style="min-height: 860px; display: flex; flex-direction: column">
+<div class="top">
+<span class="brand">ttwui</span>
+<nav class="modes" aria-label="Modes">
+<a class="mode" href="Main.html">Chat</a>
+<a class="mode" href="Tools.html">Tools</a>
+<a class="mode" href="Status.html">Status</a>
+<a class="mode on" href="Manage.html">Manage</a>
+</nav>
+<span style="flex-grow: 1"></span>
+<a class="btn q i" href="DevicesMenu.html" aria-label="Devices. attic is not reachable." title="Devices. attic is not reachable." style="position: relative"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span class="dot down" style="position: absolute; top: 7px; right: 5px"></span></a>
+<a class="btn q i" href="Settings.html" aria-label="Settings" title="Settings"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></a>
+</div>
+<main style="padding: 14px 20px; display: flex; flex-direction: column; gap: 14px">
+<h1 style="font-size: 20px">Manage</h1>
+<nav class="subs" aria-label="Manage sections">
+<a class="sub" href="Manage.html">Devices and models</a>
+<a class="sub" href="ManageTools.html">MCP Capabilities</a>
+<a class="sub" href="ManageAgents.html">Agents</a>
+<a class="sub" href="ManageTemplates.html">Templates</a>
+<a class="sub on" href="ManageStores.html">Stores</a>
+</nav>
+<p class="mute">A store keeps what you save from ttwui: answers, threads, parts of threads, attachments and results. It is a utote store that you control. Other apps that you connect to the same store can read what you share with them.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start">
+<div class="card" style="flex: 2 1 480px; gap: 10px">
+<div class="row" style="justify-content: space-between"><h2 style="font-size: 18px">home</h2><span class="tag">Connected</span></div>
+<div class="kv"><span>Address</span><span class="mono">http://store.local</span></div>
+<div class="kv"><span>This browser's grant</span><span>Reads and writes ttwui collections only</span></div>
+<h2 class="h" style="margin-top: 4px">Collections ttwui uses</h2>
+<div class="item"><span><b>saved</b><span class="foot" style="display: block">14 answers, results and threads · sealed: only you and ttwui can read it</span></span><button class="btn">Open</button></div>
+<div class="item"><span><b>files</b><span class="foot" style="display: block">3 attachments and audio clips · sealed</span></span><button class="btn">Open</button></div>
+<div class="item"><span><b>config</b><span class="foot" style="display: block">Templates, agents, roles and MCP files that you make in ttwui · sealed</span></span><button class="btn">Open</button></div>
+<div class="item"><span><b>shared-context</b><span class="foot" style="display: block">2 items · not sealed: other apps with a grant can read it</span></span><button class="btn">Open</button></div>
+<div class="row"><button class="btn">Export everything</button><button class="btn d">Revoke this browser's grant</button></div>
+<p class="foot">utote is at spec 0.1.0. Do not keep the only copy of important data in a store yet.</p>
+</div>
+<div style="flex: 1 1 320px; display: flex; flex-direction: column; gap: 14px">
+<div class="card">
+<h2 class="h">Connect a store</h2>
+<div><label class="lbl" for="sa">Store address</label><input class="in" id="sa" type="text" placeholder="http://my-store.local"></div>
+<p class="foot">The store asks you to approve ttwui. ttwui gets its own grant, and you can revoke it.</p>
+<div class="row"><button class="btn p">Connect</button></div>
+</div>
+<div class="card">
+<div class="row" style="justify-content: space-between"><h2 class="h">Other stores as context</h2><span class="tag load">Later, not built</span></div>
+<p class="small">Let a chat read a collection from another app's store, for example the recipes of a meal app. You pick the collection. ttwui only reads it.</p>
+<label class="row mute" style="min-height: 44px"><input type="checkbox" disabled style="width: 20px; height: 20px"> meal-planner · recipes</label>
+<label class="row mute" style="min-height: 44px"><input type="checkbox" disabled style="width: 20px; height: 20px"> notes · projects</label>
+</div>
+</div>
+</div>
+</main>
+</div>
+<script>
+/* Layout reference only. Add ?theme=duck&mode=dark to the address to change the look. */
+(function(){var p=new URLSearchParams(location.search),r=document.querySelector('.tt');if(!r)return;
+if(p.get('theme'))r.setAttribute('data-theme',p.get('theme'));if(p.get('mode'))r.setAttribute('data-mode',p.get('mode'));})();
+</script>
+</body>
+</html>

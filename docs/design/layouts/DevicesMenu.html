@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devices menu</title>
+<link rel="stylesheet" href="ttwui.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&family=Nunito:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="tt" data-theme="deepfield" data-mode="light" style="width: 360px; height: 460px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<h1 style="font-size: 18px">Devices</h1>
+<fieldset style="border: 0; padding: 0; margin: 0; display: flex; flex-direction: column">
+<legend class="h" style="padding: 0; margin-bottom: 4px">New threads and tools run on</legend>
+<label class="row" style="min-height: 52px; flex-wrap: nowrap"><input type="radio" name="dev" checked style="width: 20px; height: 20px; flex: none"> <span><b>Best available</b><span class="foot" style="display: block">A device that has the model loaded. If none has it, the one with the most room.</span></span></label>
+<label class="row" style="min-height: 44px"><input type="radio" name="dev" style="width: 20px; height: 20px"> kitchen <span class="foot">Ready</span></label>
+<label class="row" style="min-height: 44px"><input type="radio" name="dev" style="width: 20px; height: 20px"> garage <span class="foot">Loading a model</span></label>
+<label class="row mute" style="min-height: 44px"><input type="radio" name="dev" disabled style="width: 20px; height: 20px"> attic <span class="foot" style="color: var(--bad)">Not reachable</span></label>
+</fieldset>
+<p class="foot">With one device, this list does not show. The menu then holds only the two buttons below.</p>
+<span style="flex-grow: 1"></span>
+<div class="row"><a class="btn" style="flex: 1" href="Status.html">See status</a><a class="btn" style="flex: 1" href="Manage.html">Manage devices</a></div>
+<a class="btn q" href="Main.html">Close</a>
+</div>
+<script>
+/* Layout reference only. Add ?theme=duck&mode=dark to the address to change the look. */
+(function(){var p=new URLSearchParams(location.search),r=document.querySelector('.tt');if(!r)return;
+if(p.get('theme'))r.setAttribute('data-theme',p.get('theme'));if(p.get('mode'))r.setAttribute('data-mode',p.get('mode'));})();
+</script>
+</body>
+</html>

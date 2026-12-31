@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manage models, by model</title>
+<link rel="stylesheet" href="ttwui.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&family=Nunito:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="tt" data-theme="deepfield" data-mode="light" style="min-height: 920px; display: flex; flex-direction: column">
+<div class="top">
+<span class="brand">ttwui</span>
+<nav class="modes" aria-label="Modes">
+<a class="mode" href="Main.html">Chat</a>
+<a class="mode" href="Tools.html">Tools</a>
+<a class="mode" href="Status.html">Status</a>
+<a class="mode on" href="Manage.html">Manage</a>
+</nav>
+<span style="flex-grow: 1"></span>
+<a class="btn q i" href="DevicesMenu.html" aria-label="Devices. attic is not reachable." title="Devices. attic is not reachable." style="position: relative"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span class="dot down" style="position: absolute; top: 7px; right: 5px"></span></a>
+<a class="btn q i" href="Settings.html" aria-label="Settings" title="Settings"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></a>
+</div>
+<main style="padding: 14px 20px; display: flex; flex-direction: column; gap: 14px">
+<h1 style="font-size: 20px">Manage</h1>
+<nav class="subs" aria-label="Manage sections">
+<a class="sub on" href="Manage.html">Devices and models</a>
+<a class="sub" href="ManageTools.html">MCP Capabilities</a>
+<a class="sub" href="ManageAgents.html">Agents</a>
+<a class="sub" href="ManageTemplates.html">Templates</a>
+<a class="sub" href="ManageStores.html">Stores</a>
+</nav>
+<div class="row">
+<div class="seg" role="group" aria-label="View"><a class="btn" href="Manage.html">By device</a><a class="btn p" href="ManageModels.html" aria-current="true">By model</a></div>
+<label for="mdev2" style="position: absolute; left: -9999px">Device</label><select class="in" id="mdev2" style="width: 200px; margin-left: 12px"><option>All devices</option><option>kitchen</option><option>garage</option></select>
+<span class="small mute">Models on your devices and in the model repository</span>
+</div>
+<div class="card" style="gap: 10px">
+<h2 class="h">Find a model</h2>
+<div class="row" style="flex-wrap: nowrap"><label for="mq" style="position: absolute; left: -9999px">Search</label><input class="in" id="mq" type="search" value="rank" style="flex: 1 1 0; min-width: 0"><label for="min" style="position: absolute; left: -9999px">Search in</label><select class="in" id="min" style="width: 220px; flex: none"><option>Name</option><option selected>Name and description</option><option>All fields</option></select></div>
+<div class="row" role="group" aria-label="Role"><span class="lbl" style="margin: 0 4px 0 0">Role</span><button class="btn" aria-pressed="false">smart</button><button class="btn" aria-pressed="false">fast</button><button class="btn" aria-pressed="false">coder</button><button class="btn" aria-pressed="false">embed</button><button class="btn p" aria-pressed="true">rerank</button><button class="btn" aria-pressed="false">ocr</button><button class="btn" aria-pressed="false">image</button><button class="btn" aria-pressed="false">tts</button><button class="btn" aria-pressed="false">asr</button><button class="btn" aria-pressed="false">music</button></div>
+<div class="row" style="align-items: flex-end">
+<div style="flex: 1 1 180px"><label class="lbl" for="mfor">Works with</label><select class="in" id="mfor"><option>Any tool</option><option>chat</option><option>scan</option><option>transcribe</option><option>say</option><option selected>rerank</option><option>embed</option><option>draw</option></select></div>
+<div style="flex: 3 1 460px"><span class="lbl">Where</span><div class="seg" role="group" aria-label="Where" style="flex-wrap: wrap"><button class="btn" aria-pressed="false">Loaded</button><button class="btn" aria-pressed="false">On device</button><button class="btn" aria-pressed="false">Repository</button><button class="btn" aria-pressed="false">Not on device</button><button class="btn p" aria-pressed="true">All</button></div></div>
+<div style="flex: 1 1 150px"><label class="lbl" for="mtype">Type <span class="tag load">Later</span></label><select class="in" id="mtype"><option>Any type</option><option>Text</option><option>Vision</option><option>Speech</option><option>Embedding</option></select></div>
+<div style="flex: 1 1 150px"><label class="lbl" for="msize">Size <span class="tag load">Later</span></label><select class="in" id="msize"><option>Any size</option><option>Fits now</option><option>Under 4 GB</option><option>Under 8 GB</option></select></div>
+</div>
+<div class="row" style="justify-content: space-between"><span class="small"><b>3 of 38 models</b></span><span class="mono mute">ttt mod list --search rank --role rerank --for rerank --all</span><button class="btn">Clear the filters</button></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div class="item" style="flex-wrap: wrap; align-items: flex-start; padding: 10px 12px"><span style="flex: 1 1 240px"><b>ranker-base</b><span class="foot" style="display: block">1.1 GB · Orders short passages by how well they answer a question.</span><span class="row" style="margin-top: 4px; gap: 4px"><span class="tag">rerank</span></span></span><span class="small" style="flex: 1 1 200px">In the repository<br>On no device</span><span class="row" style="flex: 1 1 320px"><select class="in" style="width: auto; flex: 1 1 150px" aria-label="Download ranker-base to"><option>Download to…</option><option>kitchen</option><option>garage</option></select><button class="btn">Edit roles</button></span></div>
+<div class="item" style="flex-wrap: wrap; align-items: flex-start; padding: 10px 12px"><span style="flex: 1 1 240px"><b>ranker-large</b><span class="foot" style="display: block">7.1 GB · A larger ranker for long passages.</span><span class="row" style="margin-top: 4px; gap: 4px"><span class="tag">rerank</span></span></span><span class="small" style="flex: 1 1 200px">On disk on kitchen<br>In the repository</span><span class="row" style="flex: 1 1 320px"><select class="in" style="width: auto; flex: 1 1 150px" aria-label="Load ranker-large on"><option>Load on…</option><option>kitchen (unloads qwen3-vl-8b)</option></select><select class="in" style="width: auto; flex: 1 1 150px" aria-label="Download ranker-large to"><option>Download to…</option><option>garage</option></select><button class="btn">Edit roles</button></span></div>
+<div class="item" style="flex-wrap: wrap; align-items: flex-start; padding: 10px 12px"><span style="flex: 1 1 240px"><b>ranker-xl</b><span class="foot" style="display: block">19 GB · The largest ranker. Slow on small devices.</span><span class="row" style="margin-top: 4px; gap: 4px"><span class="tag">rerank</span></span></span><span class="small" style="flex: 1 1 200px">In the repository<br>Too large for kitchen</span><span class="row" style="flex: 1 1 320px"><select class="in" style="width: auto; flex: 1 1 150px" aria-label="Download ranker-xl to"><option>Download to…</option><option>garage</option></select><button class="btn">Edit roles</button></span></div>
+</div>
+<p class="foot">The filters follow <span class="mono">ttt mod list</span>: a name pattern, a search in all fields, a role, the tool that uses the model, and where the model is. Type and Size are not in ttt yet.</p>
+</main>
+</div>
+<script>
+/* Layout reference only. Add ?theme=duck&mode=dark to the address to change the look. */
+(function(){var p=new URLSearchParams(location.search),r=document.querySelector('.tt');if(!r)return;
+if(p.get('theme'))r.setAttribute('data-theme',p.get('theme'));if(p.get('mode'))r.setAttribute('data-mode',p.get('mode'));})();
+</script>
+</body>
+</html>

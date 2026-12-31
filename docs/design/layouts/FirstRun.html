@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First run: connect a device</title>
+<link rel="stylesheet" href="ttwui.css">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;600&family=Nunito:wght@400;700;800&family=Spectral:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</head>
+<body>
+<div class="tt" data-theme="deepfield" data-mode="light" style="width: 390px; height: 844px; display: flex; flex-direction: column">
+<div class="top" style="padding: 8px 12px; min-height: 60px"><span class="brand">ttwui</span></div>
+<div style="padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<div><h1 style="font-size: 22px">Connect your first device</h1><p class="mute">Three things, then you can chat with it.</p></div>
+<div><label class="lbl" for="addr">1. Device address</label><input class="in" id="addr" type="text" placeholder="http://my-device.local"><p class="small mute" style="margin-top: 4px">It is on the device's settings page.</p></div>
+<div><label class="lbl" for="key">2. Device key</label><input class="in" id="key" type="password" autocomplete="off" placeholder="Paste the key"><p class="small mute" style="margin-top: 4px">Paste it once. ttwui never shows it again.</p></div>
+<div><label class="lbl" for="pass">3. Make a passphrase</label><input class="in" id="pass" type="password" autocomplete="new-password"><p class="small mute" style="margin-top: 4px">It locks your keys in this browser. You type it when you come back.</p></div>
+<a class="btn p" href="ThreadPhone.html">Connect</a>
+<div class="note">
+<p class="small"><b>This page can chat and run tools.</b> Disk use and device details need server mode, and so does a phone on a secure (https) page.</p>
+<a class="btn" href="Settings.html">What is server mode?</a>
+</div>
+</div>
+</div>
+<script>
+/* Layout reference only. Add ?theme=duck&mode=dark to the address to change the look. */
+(function(){var p=new URLSearchParams(location.search),r=document.querySelector('.tt');if(!r)return;
+if(p.get('theme'))r.setAttribute('data-theme',p.get('theme'));if(p.get('mode'))r.setAttribute('data-mode',p.get('mode'));})();
+</script>
+</body>
+</html>
