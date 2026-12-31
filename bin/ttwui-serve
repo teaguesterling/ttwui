@@ -2,7 +2,7 @@
 """ttwui-serve: serves the ttwui page and forwards /proxy/<backend-id>/<path> to a device.
 
 One file, Python standard library only (design 6.2). The page names the device in
-X-Ttwui-Target and sends the key in Authorization; both are forwarded and neither is kept.
+X-Ttwui-Target and sends the key in X-Ttwui-Device-Auth; the server sets Authorization from it, and neither is kept.
 """
 import argparse
 import base64
@@ -23,7 +23,8 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 PROXY_PREFIX = "/proxy/"
 BACKEND_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
-FORWARD_HEADERS = ("Content-Type", "Authorization", "Accept")
+FORWARD_HEADERS = ("Content-Type", "Accept")
+DEVICE_AUTH = "X-Ttwui-Device-Auth"
 UPSTREAM_TIMEOUT = 600
 CHUNK = 8192
 REDIRECTS = (301, 302, 303, 307, 308)
@@ -378,6 +379,11 @@ def make_handler():
                 return self._json(413, {"error": "body_too_large"})
             body = self.rfile.read(length) if length else None
             headers = {k: self.headers[k] for k in FORWARD_HEADERS if self.headers.get(k)}
+            # The device key comes only from X-Ttwui-Device-Auth. A client Authorization may hold the page password
+            # and is never forwarded; X-Ttwui-Device-Auth is not forwarded either.
+            device_auth = (self.headers.get(DEVICE_AUTH) or "").strip()
+            if re.fullmatch(r"Bearer [\x21-\x7e]+", device_auth):
+                headers["Authorization"] = device_auth
             ticket = None
             if self.command == "POST" and upstream_path.split("?", 1)[0] == QUEUED_PATH:
                 ticket = self.server.queue.enter((scheme, host.lower(), port))

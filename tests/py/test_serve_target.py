@@ -60,9 +60,9 @@ def test_rejects(value):
 def test_proxy_rejects_before_connecting(serve, stub):
     for bad in ("http://kitchen/v1", "ftp://" + stub.addr, "HTTP://" + stub.addr):
         st, _, body = serve.request("GET", "/proxy/kitchen/v1/models",
-                                    {"X-Ttwui-Target": bad, "Authorization": "Bearer " + KEY})
+                                    {"X-Ttwui-Target": bad, "X-Ttwui-Device-Auth": "Bearer " + KEY})
         assert st == 400 and json.loads(body)["error"] == "bad_target", bad
         assert "reason" in json.loads(body)
-    st, _, body = serve.request("GET", "/proxy/kitchen/v1/models", {"Authorization": "Bearer " + KEY})
+    st, _, body = serve.request("GET", "/proxy/kitchen/v1/models", {"X-Ttwui-Device-Auth": "Bearer " + KEY})
     assert st == 400 and json.loads(body)["error"] == "bad_target"
     assert stub.requests == []

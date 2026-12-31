@@ -13,7 +13,7 @@ CHAT = "/proxy/kitchen/v1/chat/completions"
 
 
 def _h(stub):
-    return {"X-Ttwui-Target": "http://" + stub.addr, "Authorization": "Bearer " + KEY,
+    return {"X-Ttwui-Target": "http://" + stub.addr, "X-Ttwui-Device-Auth": "Bearer " + KEY,
             "Content-Type": "application/json"}
 
 
@@ -127,7 +127,7 @@ class _Broken:
 
 def test_slot_is_released_after_upstream_error(serve):
     dev = _Broken()
-    h = {"X-Ttwui-Target": "http://" + dev.addr, "Authorization": "Bearer " + KEY}
+    h = {"X-Ttwui-Target": "http://" + dev.addr, "X-Ttwui-Device-Auth": "Bearer " + KEY}
     serve.request("POST", CHAT, h, _chat_body(TURBO))           # cut mid-body
     st, _, body = serve.request("POST", CHAT, h, _chat_body(TURBO))
     assert st == 200 and body == b"{}"
