@@ -2,6 +2,31 @@
 
 Status: approved on 2026-12-29 as a proof of concept. Revised on 2026-12-30: the page uses classic scripts, not ES modules (section 5, note). The owner's terms: build it as a preliminary implementation; the tool-language research reviews it against its plans; it may be rebuilt. Written by Claude (ttwui lead session).
 
+## Revision 2026-12-31
+
+The UI design `2026-12-30-ttwui-ui-design.md` is newer than this page. Where the two differ, the UI design wins. The sections below stay as written, for history. This revision lists what the UI design replaces. The plan, `docs/superpowers/plans/2026-12-30-ttwui-phase1.md`, carries the change into tasks.
+
+Owner decisions, each with its date:
+
+- 2026-12-30 (owner's local time): version one is the chat path. Its screens are First run, Unlock, Chat thread, Confirm a load, Options sheet, Devices menu, Settings and Errors. The Status dashboard, which takes over tttui, comes right after version one. Tools and Manage come later.
+- 2026-12-30: `ttwui-serve` stays as one cross-origin method. Three methods sit behind one transport module: `ttwui-serve`, a small host app (for example a PHP script) and a Tiiny app or agent (under research). No screen shows a mode name.
+
+What the UI design replaces:
+
+| Section here | Now |
+|---|---|
+| 2 (terms "static mode", "server mode") | No mode name in the UI or in the code. A backend has a configured base address and a cross-origin method. |
+| 3, goals 1 and 2; anti-goal "static mode becomes second-class" | One page. Each tool works through whichever method the configuration names. |
+| 4, last paragraphs (what each mode reaches) | The measurements stay true. Which route needs a cross-origin method is a route class, recorded in the plan (Task 9b). |
+| 6.1 Transport (mode probe, mode switch, "needs server mode") | The transport reads each base address and method from configuration. Nothing else makes a URL. No probe, no switch. |
+| 6.2 `ttwui-serve` | Stays, as one method. It gains an operator target allowlist (`--allow-target`) in a later batch. |
+| 6.4 Tool records (`needs` as a label) | `needs` stays as data for the allowlist. It is not shown as a label. Version one uses the records `models`, `chat` and `unlock`. |
+| 8 Releases, phase 1 | Version one is the chat path. The dashboard, `fits`, `ask` and the other tools move to later batches. |
+| 9 State in utote | Collections: `backends` (sealed), `threads` (sealed), `roles`, and `kv` settings. The thread record takes the shape of the UI design. |
+| 10 tttui | The dashboard is the Status batch, right after version one. |
+
+Resolved points (C1 to C12 of the UI design) are listed in the plan.
+
 ## 1. Intent
 
 ttwui is a web app for Tiiny devices. It gives, in a browser, the tools and the parameters that the `ttt` command-line tool gives. One page can connect to more than one device.
