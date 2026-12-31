@@ -29,8 +29,10 @@
         var chunk = await reader.read();
         if (chunk.done) { finished = true; return; }
         var rest = decoder.decode(chunk.value, { stream: true });
-        if (skipLf && rest.charAt(0) === '\n') rest = rest.slice(1);
-        if (rest) skipLf = false;
+        if (skipLf && rest) {   // the first bytes after a CR: one LF belongs to it, and then the CR is settled
+          if (rest.charAt(0) === '\n') rest = rest.slice(1);
+          skipLf = false;
+        }
         for (;;) {
           var m = /\r\n|\n|\r/.exec(rest);
           if (!m) {

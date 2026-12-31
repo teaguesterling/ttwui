@@ -316,3 +316,20 @@ test('an answer that echoes a secret of the environment is stored without it', a
   assert.ok(!JSON.stringify(threads.puts).includes(KEY), 'stored');
   assert.ok(!JSON.stringify(lastThread(events)).includes(KEY), 'in the view thread');
 });
+
+test('a view that stops reading early (return) still gets the user record saved (N3)', async () => {
+  for (const stopAt of ['record', 'piece']) {
+    const { t, ctx, threads } = setup();
+    const it = t.tools.chat.run({ prompt: 'hi', thread: 't1' }, ctx);
+    for (;;) {
+      const { value, done } = await it.next();
+      assert.ok(!done, 'the stream ended before ' + stopAt);
+      if (value.type === stopAt) break;
+    }
+    await it.return();
+    const th = threads.map.get('t1');
+    assert.ok(th, 'nothing was saved when the view stopped at ' + stopAt);
+    assert.equal(th.records[0].kind, 'user');
+    assert.equal(th.records[0].text, 'hi');
+  }
+});

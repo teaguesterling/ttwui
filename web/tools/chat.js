@@ -93,39 +93,46 @@
     }
 
     var messages = history(thread.records).concat([{ role: 'user', content: p.prompt }]);
-    yield { type: 'record', record: add('user', storedText, options.model) };
+    var userRecord = add('user', storedText, options.model);
+    var saved = false;
+    try {   // the view may stop reading at any yield (return()): the user record is saved then too (review N3)
+      yield { type: 'record', record: userRecord };
 
-    var ac = new AbortController();
-    if (ctx.signal) {
-      if (ctx.signal.aborted) ac.abort();
-      else ctx.signal.addEventListener('abort', function () { ac.abort(); }, { once: true });
-    }
-    var active = { ac: ac, model: null };
-    if (device) ACTIVE[device] = active;
-    var failure = null;
-    try {
-      var sctx = Object.assign({}, ctx, { signal: ac.signal });
-      var sparams = Object.assign({}, options, { onModel: function (m) { active.model = m; } });
-      for await (var ev of ns.tools.streamChat.streamChat(messages, sparams, sctx)) {
-        yield ev;
-        if (ev.type !== 'done') continue;
-        if (ev.cut.withhold) {            // cutoff fail: a cut answer is not shown (source: cut_exit)
-          yield { type: 'record', record: add('error', ev.cut.notice, ev.model, { code: 'cut' }) };
-        } else {
-          yield { type: 'record', record: add('answer', rules.scrub(ev.text, ctx.environ || {}).text, ev.model, { cut: ev.cut.cut, finishReason: ev.finishReason }) };
-        }
+      var ac = new AbortController();
+      if (ctx.signal) {
+        if (ctx.signal.aborted) ac.abort();
+        else ctx.signal.addEventListener('abort', function () { ac.abort(); }, { once: true });
       }
-    } catch (e) {
-      failure = e;
+      var active = { ac: ac, model: null };
+      if (device) ACTIVE[device] = active;
+      var failure = null;
+      try {
+        var sctx = Object.assign({}, ctx, { signal: ac.signal });
+        var sparams = Object.assign({}, options, { onModel: function (m) { active.model = m; } });
+        for await (var ev of ns.tools.streamChat.streamChat(messages, sparams, sctx)) {
+          yield ev;
+          if (ev.type !== 'done') continue;
+          if (ev.cut.withhold) {            // cutoff fail: a cut answer is not shown (source: cut_exit)
+            yield { type: 'record', record: add('error', ev.cut.notice, ev.model, { code: 'cut' }) };
+          } else {
+            yield { type: 'record', record: add('answer', rules.scrub(ev.text, ctx.environ || {}).text, ev.model, { cut: ev.cut.cut, finishReason: ev.finishReason }) };
+          }
+        }
+      } catch (e) {
+        failure = e;
+      } finally {
+        if (device && ACTIVE[device] === active) delete ACTIVE[device];
+      }
+      if (failure && failure.code !== 'declined' && failure.code !== 'aborted') {
+        yield { type: 'record', record: add('error', failure.message, active.model, { code: failure.code || 'error' }) };
+      }
+      await save();
+      saved = true;
+      yield { type: 'thread', thread: view() };
+      if (failure) throw failure;
     } finally {
-      if (device && ACTIVE[device] === active) delete ACTIVE[device];
+      if (!saved) await save();
     }
-    if (failure && failure.code !== 'declined' && failure.code !== 'aborted') {
-      yield { type: 'record', record: add('error', failure.message, active.model, { code: failure.code || 'error' }) };
-    }
-    await save();
-    yield { type: 'thread', thread: view() };
-    if (failure) throw failure;
   }
 
   // Stop: abort the request in flight to this backend, then ask the device to interrupt the model.

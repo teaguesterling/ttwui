@@ -101,7 +101,7 @@
         if (ev.event === 'error') throw fail('stream', errorText(ev.data));
         if (ev.data === '[DONE]') { sawDone = true; break; }
         var obj;
-        try { obj = JSON.parse(ev.data); } catch (x) { throw fail('stream', 'the device sent a chunk that is not JSON'); }
+        try { obj = JSON.parse(ev.data); } catch (x) { continue; }   // an empty or non-JSON data line is skipped (source: Device.stream)
         if (isObj(obj) && obj.error !== undefined && obj.error !== null) throw fail('stream', errorText(obj));
         var choice = isObj(obj) && Array.isArray(obj.choices) ? obj.choices[0] : null;
         if (!isObj(choice)) continue;

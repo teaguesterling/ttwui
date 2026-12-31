@@ -106,10 +106,12 @@ test('device text in an error goes through printable: control and bidi character
   });
 });
 
-test('a data event that is not JSON throws code stream', async () => {
-  const d = device({ chat: ['data: {"choices": [\n\n'] });
+test('a data line that is empty or not JSON is skipped, as the source does, and the answer still completes (F5)', async () => {
+  const d = device({ chat: ['data: {"choices": [\n\n', 'data:\n\n', ': keep-alive\n\n', ...NORMAL] });
   const { t, ctx } = ctxOf(d);
-  await assert.rejects(chat(t, [user('hi')], P(), ctx), (e) => e.code === 'stream');
+  const out = await chat(t, [user('hi')], P(), ctx);
+  assert.equal(out[out.length - 1].text, 'Hello');
+  assert.equal(out[out.length - 1].type, 'done');
 });
 
 test('a chunk cut in half by the network is still read', async () => {
