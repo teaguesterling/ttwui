@@ -293,3 +293,19 @@ test('the interrupt is sent without the signal of the stopped request', async ()
   assert.ok(call, 'the interrupt was sent');
   assert.equal(call.req.signal, undefined);
 });
+
+test('a thread whose first exchange is not recorded is named from its first recorded prompt', async () => {
+  const { t, ctx, threads } = setup();
+  await run(t, { prompt: 'private first question', thread: 't1', record: false }, ctx);
+  assert.equal(threads.puts.length, 0, 'nothing stored yet');
+  await run(t, { prompt: 'public second question', thread: 't1' }, ctx);
+  const stored = threads.puts.at(-1);
+  assert.equal(stored.name, 'public second question');
+  assert.ok(!JSON.stringify(threads.puts).includes('private first'), 'nothing of the off-record prompt is stored');
+});
+
+test('a thread with only not-recorded exchanges is called New thread in the view', async () => {
+  const { t, ctx } = setup();
+  const events = await run(t, { prompt: 'private first question', thread: 't2', record: false }, ctx);
+  assert.equal(lastThread(events).name, 'New thread');
+});

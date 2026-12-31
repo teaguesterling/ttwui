@@ -136,6 +136,84 @@ test('the next queued infer request is sent when the first answers', async () =>
   assert.deepEqual([ra.status, rb.status], [502, 200]);
 });
 
+// A 200 answer whose body stays open until close() or error() is called.
+function openStream() {
+  let ctl;
+  const res = new Response(new ReadableStream({ start(c) { ctl = c; } }), { status: 200 });
+  return { res, close: () => ctl.close(), error: (e) => ctl.error(e) };
+}
+const CHAT = { base: 'v1', method: 'POST', path: '/chat/completions', infer: true, timeoutMs: 60000 };
+
+test('the device slot is held until the body of the answer ends — a stream is one inference', async () => {
+  const streams = [openStream(), openStream()];
+  const f = fakeFetch(() => streams[f.calls.length - 1].res);
+  const t = mk(DIRECT, f);
+  const a = await t.send({ id: 'kitchen' }, CHAT);
+  const bp = t.send({ id: 'kitchen' }, CHAT);
+  await tick(); await tick();
+  assert.equal(f.calls.length, 1, 'the headers of a came; its stream is still open; b waits');
+  streams[0].close();
+  await a.text();
+  await tick();
+  assert.equal(f.calls.length, 2, 'b is sent when the body of a has ended');
+  streams[1].close();
+  await (await bp).text();
+});
+
+test('the device slot is released when the caller cancels the body', async () => {
+  const streams = [openStream(), openStream()];
+  const f = fakeFetch(() => streams[f.calls.length - 1].res);
+  const t = mk(DIRECT, f);
+  const a = await t.send({ id: 'kitchen' }, CHAT);
+  const bp = t.send({ id: 'kitchen' }, CHAT);
+  await tick();
+  assert.equal(f.calls.length, 1);
+  await a.body.cancel();
+  await tick();
+  assert.equal(f.calls.length, 2);
+  streams[1].close();
+  await (await bp).text();
+});
+
+test('the device slot is released when the body errors, and the error reaches the reader', async () => {
+  const streams = [openStream(), openStream()];
+  const f = fakeFetch(() => streams[f.calls.length - 1].res);
+  const t = mk(DIRECT, f);
+  const a = await t.send({ id: 'kitchen' }, CHAT);
+  const bp = t.send({ id: 'kitchen' }, CHAT);
+  await tick();
+  streams[0].error(new TypeError('connection dropped'));
+  await assert.rejects(a.text(), /connection dropped/);
+  await tick();
+  assert.equal(f.calls.length, 2);
+  streams[1].close();
+  await (await bp).text();
+});
+
+test('the device slot is released when the caller signal aborts a stream nobody reads', async () => {
+  const streams = [openStream(), openStream()];
+  const f = fakeFetch(() => streams[f.calls.length - 1].res);
+  const t = mk(DIRECT, f);
+  const ac = new AbortController();
+  await t.send({ id: 'kitchen' }, { ...CHAT, signal: ac.signal });
+  const bp = t.send({ id: 'kitchen' }, CHAT);
+  await tick();
+  assert.equal(f.calls.length, 1);
+  ac.abort();
+  await tick();
+  assert.equal(f.calls.length, 2);
+  streams[1].close();
+  await (await bp).text();
+});
+
+test('an answer that keeps its status, headers and text when the slot wraps its body', async () => {
+  const f = fakeFetch(() => new Response('{"a":1}', { status: 200, headers: { 'Content-Type': 'application/json', 'X-Probe': 'yes' } }));
+  const res = await mk(DIRECT, f).send({ id: 'kitchen' }, CHAT);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('x-probe'), 'yes');
+  assert.deepEqual(await res.json(), { a: 1 });
+});
+
 test('with queues true the page queue is not used', async () => {
   const f = hangingFetch();
   let used = 0;

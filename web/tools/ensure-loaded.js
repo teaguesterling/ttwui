@@ -23,7 +23,8 @@
   // An unknown value asks.
   async function mustAsk(ctx, candidate) {
     var setting = ctx.settings ? await ctx.settings.get('askBeforeModelChange') : undefined;
-    if (setting === undefined || setting === null || setting === 'unload') return !!(candidate && candidate.unload_required === true);
+    // No answer from the device is not leave to load: ask unless the device said that nothing needs to unload.
+    if (setting === undefined || setting === null || setting === 'unload') return !(candidate && candidate.unload_required === false);
     return true;
   }
 

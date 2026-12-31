@@ -22,15 +22,14 @@
 
   // The thread to continue: a copy of the stored one, or the in-memory one when it holds a not-recorded exchange,
   // or a new one. A rename in the store wins over the memory; a thread deleted from the store is not brought back.
-  async function loadThread(id, prompt, ctx) {
+  async function loadThread(id, ctx) {
     var stored = ctx.threads ? await ctx.threads.get(id) : null;
     var live = LIVE[id];
     if (live && stored) return { thread: Object.assign(copy(stored), { records: live.thread.records }), persisted: true };
     if (live && !live.persisted) return live;
     if (live) delete LIVE[id];
     if (stored) return { thread: copy(stored), persisted: true };
-    var name = prompt.trim().slice(0, 40) || 'New thread';
-    return { thread: { id: id, name: name, device: ctx.backend && ctx.backend.id, options: null, records: [] }, persisted: false };
+    return { thread: { id: id, name: 'New thread', device: ctx.backend && ctx.backend.id, options: null, records: [] }, persisted: false, unnamed: true };
   }
 
   // The messages of earlier turns: each user record that has an answer, and the answer. Error records, a user
@@ -68,9 +67,10 @@
     var id = typeof p.thread === 'string' && p.thread ? p.thread : newId();
     // The stored text, and the thread name made from it, never hold a secret of the page's environment.
     var storedText = rules.scrub(p.prompt, ctx.environ || {}).text;
-    var loaded = await loadThread(id, storedText, ctx);
+    var loaded = await loadThread(id, ctx);
     var thread = loaded.thread;
     var persisted = loaded.persisted;
+    var unnamed = !!loaded.unnamed;   // the name comes from the first recorded prompt: an off-record prompt never names a stored thread
     var device = ctx.backend && ctx.backend.id;
 
     function add(kind, text, model, extra) {
@@ -81,13 +81,14 @@
     }
     function view() { return copy(thread); }
     async function save() {
+      if (keep && unnamed) { thread.name = storedText.trim().slice(0, 40) || 'New thread'; unnamed = false; }
       if (keep && ctx.threads) {
         var out = copy(thread);
         out.records = out.records.filter(function (r) { return !r.notRecorded; });
         await ctx.threads.put(id, out);
         persisted = true;
       }
-      if (thread.records.some(function (r) { return r.notRecorded; })) LIVE[id] = { thread: thread, persisted: persisted };
+      if (thread.records.some(function (r) { return r.notRecorded; })) LIVE[id] = { thread: thread, persisted: persisted, unnamed: unnamed };
       else delete LIVE[id];
     }
 

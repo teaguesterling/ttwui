@@ -43,6 +43,25 @@
 
   // makeTransport({config?, getBackend, fetchFn?, queue?}) -> {send(backend, req)}.
   // The one place that builds a URL for a device. Scheme, address and key come only from getBackend(id).
+  // The same answer, with a body that tells when it has ended. An answer with an error status keeps no slot.
+  function holdUntilBodyEnds(res, sig) {
+    if (!res.ok || !res.body) return { res: res, done: Promise.resolve() };
+    var finish;
+    var done = new Promise(function (resolve) { finish = resolve; });
+    if (sig) sig.addEventListener('abort', finish, { once: true });
+    var reader = res.body.getReader();
+    var body = new ReadableStream({
+      async pull(ctl) {
+        try {
+          var r = await reader.read();
+          if (r.done) { finish(); ctl.close(); } else ctl.enqueue(r.value);
+        } catch (e) { finish(); ctl.error(e); }
+      },
+      cancel(reason) { finish(); return reader.cancel(reason); },
+    });
+    return { res: new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers }), done: done };
+  }
+
   function makeTransport(opts) {
     var cfg = checkConfig(opts.config || ns.config.transport);
     var getBackend = opts.getBackend;
@@ -106,8 +125,18 @@
 
       // Source: Device.lock. One inference at a time for a device, unless the method queues for us.
       if (!(req.infer && !cfg.queues)) return exec();
+      // The slot is held until the body of the answer ends, is cancelled or fails: a stream is one inference.
       queue = queue || ns.rules.oneAtATime();
-      var turn = queue.run(b.scheme + '://' + address, exec);
+      var answer;
+      var gotAnswer = new Promise(function (resolve, reject) { answer = { resolve: resolve, reject: reject }; });
+      var finished = queue.run(b.scheme + '://' + address, async function () {
+        var held;
+        try { held = holdUntilBodyEnds(await exec(), sig); } catch (e) { answer.reject(e); return; }
+        answer.resolve(held.res);
+        await held.done;
+      });
+      finished.catch(function () {});
+      var turn = gotAnswer;
       if (!sig) return turn;
       return Promise.race([turn, new Promise(function (_, reject) {
         if (sig.aborted) reject(fail('aborted', 'request aborted'));

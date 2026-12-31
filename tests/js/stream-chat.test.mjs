@@ -291,6 +291,19 @@ test('askBeforeModelChange unload asks only when unload_required is true', async
   assert.equal(asked.length, 1);
 });
 
+test('askBeforeModelChange unload asks when the device did not answer the unload_candidate call', async () => {
+  const d = device();
+  const send = d.transport.send.bind(d.transport);
+  d.transport.send = async (b, r) => (r.path.endsWith('/unload_candidate')
+    ? new Response('{}', { status: 500 })
+    : send(b, r));
+  const asked = [];
+  const { t, ctx } = ctxOf(d, { confirm: async (m) => { asked.push(m); return false; } });
+  await assert.rejects(ensure(t, BIG, ctx), (e) => e.code === 'declined');
+  assert.equal(asked.length, 1, 'no answer from the device is not leave to load');
+  assert.equal(d.transport.calls.filter((c) => c.req.path.endsWith('/start/stream')).length, 0);
+});
+
 test('always asks on every load', async () => {
   const d = device();
   const asked = [];
