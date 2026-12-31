@@ -191,6 +191,110 @@ globalThis.ttwui.data = {
       "ttt": "ttt unlock"
     }
   },
-  "roles": null,
+  "roles": {
+    "CHAT_ROLES": [
+      "fast",
+      "coder",
+      "ocr"
+    ],
+    "LISTED_ROLES": [
+      "fast",
+      "smart",
+      "coder",
+      "embed",
+      "rerank",
+      "ocr",
+      "image",
+      "tts",
+      "asr",
+      "music",
+      "classify",
+      "35b",
+      "small"
+    ],
+    "ROLES": {
+      "35b": [
+        "Qwen/Qwen3.6-35B-A3B",
+        "Qwen/Qwen3.6-35B-A3B-Turbo"
+      ],
+      "asr": [
+        "Qwen/Qwen3-ASR-1.7B",
+        "nvidia/Parakeet-TDT-0.6B-V3",
+        "openai/Whisper-large-v3-turbo",
+        "FunAudioLLM/Fun-ASR-Nano"
+      ],
+      "classify": [
+        "vllm-sr/d3-lite",
+        "vllm-sr/d3-edge",
+        "vllm-sr/d3-flash",
+        "vllm-sr/d3"
+      ],
+      "coder": [
+        "Qwen/Qwen3.6-35B-A3B-Turbo",
+        "ornith-ai/Ornith-1.5-35B-A3B-Turbo",
+        "Qwen/Qwen3.6-35B-A3B",
+        "Qwen/Qwen3.8-27B",
+        "Qwen/Qwen3-Coder-30B-A3B-Instruct-Turbo",
+        "Qwen/Qwen3-Coder-30B-A3B-Instruct"
+      ],
+      "embed": [
+        "Qwen/Qwen3-Embedding-0.6B",
+        "Qwen/Qwen3-Embedding-4b",
+        "Qwen/Qwen3-Embedding-8b"
+      ],
+      "fast": [
+        "Qwen/Qwen3.6-35B-A3B-Turbo",
+        "google/gemma-4-26B-A4B-it",
+        "openai/gpt-oss-20b",
+        "Qwen/Qwen3-8B",
+        "zai-org/GLM-4.7-Flash",
+        "Qwen/Qwen3-4B-Instruct-2507",
+        "Qwen/Qwen3-30B-A3B-Instruct"
+      ],
+      "image": [
+        "Tongyi-MAI/Z-Image-Turbo",
+        "abenzerps/Qwen-Image-2.1-Uncensored-Quantized",
+        "baidu/ERNIE-Image-Turbo",
+        "black-forest-labs/FLUX.2-klein-4B"
+      ],
+      "music": [
+        "tencent/SongGeneration-v2-large"
+      ],
+      "ocr": [
+        "Qwen/Qwen3.6-35B-A3B-Turbo",
+        "google/gemma-4-26B-A4B-it",
+        "Qwen/Qwen3.6-35B-A3B"
+      ],
+      "rerank": [
+        "Qwen/Qwen3-Reranker-0.6B",
+        "Qwen/Qwen3-Reranker-4b",
+        "Qwen/Qwen3-Reranker-8b",
+        "tencent/R3-rerank-0.6b"
+      ],
+      "small": [
+        "Qwen/Qwen3-8B",
+        "Qwen/Qwen3-4B-Instruct-2507"
+      ],
+      "smart": [
+        "Qwen/Qwen3.6-35B-A3B",
+        "Qwen/Qwen3.6-35B-A3B-Turbo",
+        "Qwen/Qwen3.8-27B",
+        "google/gemma-4-26B-A4B-it",
+        "openai/gpt-oss-20b",
+        "Qwen/Qwen3-30B-A3B-Thinking"
+      ],
+      "tts": [
+        "Supertone/supertonic-3",
+        "hexgrad/Kokoro-82M"
+      ]
+    },
+    "SAME_AS": {
+      "instruct": "fast",
+      "speech": "asr",
+      "thinking": "smart",
+      "voice": "tts"
+    },
+    "source": "TTt 8bb899e bin/tiinylib.py"
+  },
   "scrubNames": null
 };
