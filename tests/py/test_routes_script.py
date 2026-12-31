@@ -22,7 +22,7 @@ def test_routes_output_holds_no_key_and_no_address(capsys):
     assert KEY not in out and "127.0.0.1" not in out and "test-key" not in out
     # a run that blocks everything proves nothing: the same-origin serve rows are answered
     same = [r for r in rows if r["page"] == "http-localhost" and r["method"] == "serve"]
-    assert same and all(isinstance(r["status"], int) for r in same)
+    assert same and all(r["status"] == 200 for r in same), same     # a 403 from the allowlist is an answer too
 
 
 def test_main_takes_no_variable_against_the_stub(capsys):

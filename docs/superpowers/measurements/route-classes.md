@@ -1,7 +1,7 @@
 # Route classes (Task 9b)
 
 Run: `python3 measure/routes.py`. Chromium and Firefox gave the same result in every row (96 rows).
-`blocked` means the browser stopped the call.
+`blocked` means the browser stopped the call. `connect` is a POST, as TTt sends it.
 
 | Page | Method | unlock, connect (account CORS off) | interrupt, start/stream | unlock, connect (account CORS on) |
 |---|---|---|---|---|

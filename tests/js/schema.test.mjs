@@ -99,5 +99,5 @@ test('chat and models list the calls of the plan', () => {
     'GET v1 /models', 'GET mgmt /models/', 'GET mgmt /models/running',
     'GET mgmt /models/{model}/unload_candidate', 'POST mgmt /models/{model}/start/stream',
     'POST mgmt /models/{model}/interrupt', 'POST v1 /chat/completions']);
-  assert.deepEqual(key(byName('unlock')), ['POST mgmt /account/unlock_with_auth_key', 'GET mgmt /connect']);
+  assert.deepEqual(key(byName('unlock')), ['POST mgmt /account/unlock_with_auth_key', 'POST mgmt /connect']);
 });

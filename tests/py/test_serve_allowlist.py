@@ -105,6 +105,43 @@ def test_unlisted_query_key_denied(allow):
     assert not allow.allows("GET", "/api/v1/models/running?debug=1")
 
 
+def test_query_or_fragment_inside_a_template_segment_is_denied(allow):
+    # `{model}` matches [^/]+, so without the ?/# guard this is a listed shape; the device would read
+    # path /api/v1/models/x with query y=/unload_candidate, a route in no record
+    assert allow.allows("GET", "/api/v1/models/x/unload_candidate")
+    assert not allow.allows("GET", "/api/v1/models/x?y=/unload_candidate")
+    assert not allow.allows("POST", "/api/v1/models/x?y=/interrupt")
+    assert not allow.allows("GET", "/api/v1/models/x#/unload_candidate")
+
+
+def test_proxy_denies_a_query_inside_a_template_segment(serve, stub):
+    st, _, body = serve.request("GET", "/proxy/kitchen/api/v1/models/x?y=/unload_candidate", _h(stub))
+    assert st == 403 and json.loads(body) == {"error": "path_not_allowed"}
+    assert stub.requests == []
+
+
+# F2: the record lists POST /connect, as TTt data_state() sends it (tiinylib.py @ 8bb899e)
+def test_connect_is_a_post_in_the_records(allow):
+    assert allow.allows("POST", "/api/v1/connect")
+    assert not allow.allows("GET", "/api/v1/connect")
+
+
+def test_a_get_only_connect_record_would_403_the_real_call(start_serve, stub, tmp_path):
+    (tmp_path / "unlock.json").write_text(json.dumps(
+        {"calls": [{"method": "GET", "base": "mgmt", "path": "/connect"}]}))
+    s = start_serve(records_dir=str(tmp_path))
+    st, _, body = s.request("POST", "/proxy/kitchen/api/v1/connect", _h(stub), b'{"auth_key":""}')
+    assert st == 403 and json.loads(body) == {"error": "path_not_allowed"}
+    assert stub.requests == []
+
+
+def test_the_real_records_let_the_post_connect_through(serve, stub):
+    st, _, body = serve.request("POST", "/proxy/kitchen/api/v1/connect",
+                                {"X-Ttwui-Target": "http://" + stub.addr, "Content-Type": "application/json"},
+                                b'{"auth_key":""}')
+    assert st == 200 and json.loads(body) == {"data_state": "unlocked"}
+
+
 def test_proxy_denies_before_connecting(serve, stub):
     for method, path in (("GET", "/api/services"), ("POST", "/api/v1/models/unload_all"),
                          ("GET", "/v1/%2e%2e/x"), ("GET", "/v1/models?x=1"), ("GET", "/health")):

@@ -173,7 +173,7 @@ globalThis.ttwui.data = {
         },
         {
           "base": "mgmt",
-          "method": "GET",
+          "method": "POST",
           "path": "/connect"
         }
       ],

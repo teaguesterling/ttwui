@@ -38,7 +38,8 @@ MODEL_ID = quote(MODELS[0], safe="")
 # route -> (HTTP method, path, needs the key header, JSON body)
 ROUTES = {
     "unlock": ("POST", "/api/v1/account/unlock_with_auth_key", False, {"auth_key": KEY}),
-    "connect": ("GET", "/api/v1/connect", False, None),
+    # TTt data_state() sends POST /connect with an empty auth_key (tiinylib.py @ 8bb899e)
+    "connect": ("POST", "/api/v1/connect", False, {"auth_key": ""}),
     "interrupt": ("POST", "/api/v1/models/%s/interrupt" % MODEL_ID, True, {}),
     "start_stream": ("POST", "/api/v1/models/%s/start/stream" % MODEL_ID, True, {}),
 }
@@ -94,7 +95,9 @@ def build_calls(method, stub_addr, serve_origin):
 
 
 def _start(module, web, **options):
-    server = module.make_server(web, "127.0.0.1", 0, log_stream=open("/dev/null", "w"), **options)
+    # the page folder is a scratch one, so name the real records: the allowlist is built from them
+    server = module.make_server(web, "127.0.0.1", 0, log_stream=open("/dev/null", "w"),
+                                records_dir=str(ROOT / "web" / "tools" / "records"), **options)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
