@@ -71,6 +71,14 @@
     return (await kvGet(store, 'account')) !== undefined;
   }
 
+  // unlock.js and pairing.js open two IndexedDB databases (ds-unlock for a device copy, ds-pair for pairing secrets) even
+  // with accept: []. This page keeps no device copy and no pairing, so both stay empty; they are deleted after each open.
+  function dropLibraryDbs() {
+    var idb = globalThis.indexedDB;
+    if (!idb || typeof idb.deleteDatabase !== 'function') return;
+    ['ds-unlock', 'ds-pair'].forEach(function (name) { try { idb.deleteDatabase(name); } catch (e) { /* best effort */ } });
+  }
+
   function lockedError() { return fail('locked', 'The store is locked. Type the passphrase to open it.'); }
 
   function makeState(store) {
@@ -99,6 +107,9 @@
       backends: {
         get: back.get, remove: back.remove,
         async put(b) { await back.put(b.id, b); },
+        // The origin of each saved device ("http://192.0.2.7:8080"), for the policy. The key is read with the document
+        // and dropped here: it is not returned and not used.
+        async bases() { return (await back.list()).map(function (x) { return x.data.scheme + '://' + x.data.address; }); },
         async list() { return (await back.list()).map(function (x) { return x.data; }); },
       },
       threads: {
@@ -143,6 +154,7 @@
       var made = await U.setUp(store, Object.assign({ password: opts.password }, common));
       await store.kv.set('account', JSON.stringify(made.kit.account));
       await store.kv.set('secretKey', JSON.stringify(made.kit.secretKey));
+      dropLibraryDbs();
       return makeState(store);
     }
     if (account === undefined) throw fail('not-set-up', 'No store has been set up in this browser.');
@@ -155,6 +167,7 @@
       if (e && (e.code === 'wrong_secret' || e.code === 'bad_input')) throw fail('wrong-passphrase', 'That passphrase did not open the store.');
       throw e;
     }
+    dropLibraryDbs();
     return makeState(store);
   }
 

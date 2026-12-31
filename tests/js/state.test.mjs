@@ -273,10 +273,17 @@ test('condition 1: the account id and the Secret Key stay in kv; they are in no 
   }
   // (b) the Secret Key is in the clear in no stored document at all (the keyring holds it only sealed)
   for (const r of rows) assert.ok(!JSON.stringify(r.body).includes(secret), r.collection);
-  // (c) it never left the page: no request body or header holds either value in a collection of the condition
-  for (const q of requests) {
-    if (!CONDITION_1_COLLECTIONS.some((c) => q.url.includes('/docs/' + c + '/'))) continue;
-    assert.ok(!JSON.stringify([q.body, q.headers]).includes(secret) && !JSON.stringify([q.body, q.headers]).includes(account), q.url);
+  // (c) it never left the page: the Secret Key is in no request at all (URL, body or header), and the account id is in no
+  // body or header of a request to a collection of the condition (it is in URL paths of the keyring, by design: CISO ruling)
+  // The kv write of the account id and the Secret Key is the page's own unsealed copy, in this browser (the design); it is the one
+  // request that holds them, and it goes to the in-page provider, not to a network.
+  const kvWrites = requests.filter((q) => q.url.includes('/kv/'));
+  for (const q of kvWrites) assert.ok(/\/kv\/(account|secretKey|setting\/.+)$/.test(q.url), 'an unexpected kv name: ' + q.url);
+  for (const q of requests.filter((x) => !x.url.includes('/kv/'))) {
+    assert.ok(!JSON.stringify([q.url, q.body, q.headers]).includes(secret), 'the Secret Key is in a request: ' + q.url);
+    if (CONDITION_1_COLLECTIONS.some((c) => q.url.includes('/docs/' + c + '/') || q.url.endsWith('/docs/' + c))) {
+      assert.ok(!JSON.stringify([q.url, q.body, q.headers]).includes(account), q.url);
+    }
   }
   assert.ok(requests.length > 5);
 });
@@ -296,17 +303,21 @@ test('condition 4: the account id and the Secret Key come from crypto.getRandomV
   assert.equal(mathCalls, 0);
 });
 
-test('condition 4: no Math.random in web/ except the unedited copies, whose only use is a retry delay', () => {
+test('condition 4: no Math.random in web/; the two allowed files hold one use each, the retry delay (CISO ruling)', () => {
+  const ALLOWED = { 'state/src/adapter.js': 721, 'state/utote.classic.js': 729 };
   const hits = [];
   (function walk(dir) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
-      if (e.isDirectory()) { if (p !== path.join(WEB, 'state', 'src')) walk(p); } else if (/\.(js|html)$/.test(e.name) && e.name !== 'utote.classic.js') {
-        if (fs.readFileSync(p, 'utf8').includes('Math.random')) hits.push(path.relative(WEB, p));
+      if (e.isDirectory()) walk(p); else if (/\.(js|html)$/.test(e.name)) {
+        const rel = path.relative(WEB, p).split(path.sep).join('/');
+        fs.readFileSync(p, 'utf8').split('\n').forEach((line, i) => { if (line.includes('Math.random')) hits.push(rel + ':' + (i + 1)); });
       }
     }
   })(WEB);
-  assert.deepEqual(hits, []);
-  const copy = fs.readFileSync(path.join(WEB, 'state', 'src', 'adapter.js'), 'utf8').split('\n');
-  assert.ok(copy[720].includes('Math.random') && copy[720].includes('setTimeout'), 'adapter.js:721 is the retry delay');
+  assert.deepEqual(hits.sort(), Object.entries(ALLOWED).map(([f, n]) => f + ':' + n).sort());
+  for (const [f, n] of Object.entries(ALLOWED)) {
+    const line = fs.readFileSync(path.join(WEB, f), 'utf8').split('\n')[n - 1];
+    assert.ok(line.includes('setTimeout') && line.includes('Math.random'), f + ':' + n + ' is the retry delay');
+  }
 });
