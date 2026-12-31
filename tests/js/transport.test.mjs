@@ -434,3 +434,35 @@ test('no detectMode and no canRun exist on ttwui.backends.transport', () => {
   assert.deepEqual(Object.keys(tr), ['makeTransport']);
   assert.deepEqual(Object.keys(mk(DIRECT, fakeFetch())), ['send']);
 });
+
+test('a path with a dot segment, plain or percent-encoded, or an encoded slash, backslash or NUL is refused', async () => {
+  const paths = ['/%2e%2e/x', '/%2E%2E/x', '/%2e%2E/x', '/./x', '/a/./b', '/%2e/x', '/a/..%2f', '/a/%2e%2e%2fx', '/a%2f..', '/%2F%2e%2E/x', '/a%5cb', '/a%5Cb', '/a%00b', '/..', '/a/..'];
+  for (const path of paths) {
+    const f = fakeFetch();
+    await assert.rejects(mk(DIRECT, f).send({ id: 'kitchen' }, { base: 'v1', method: 'GET', path }), (e) => e.code === 'bad-path', path);
+    assert.equal(f.calls.length, 0, path + ' was not sent');
+  }
+});
+
+test('a dot inside a name and a model id made by encodeURIComponent are accepted', async () => {
+  const f = fakeFetch();
+  const t = mk(DIRECT, f);
+  const id = encodeURIComponent('Qwen/Qwen3.6-35B-A3B-Turbo');
+  for (const path of ['/a.b/c..d/.hidden', '/models/' + id + '/unload_candidate']) await t.send({ id: 'kitchen' }, { base: 'mgmt', method: 'GET', path });
+  assert.equal(f.calls.length, 2);
+  assert.ok(f.calls[1].url.endsWith('/models/Qwen%2FQwen3.6-35B-A3B-Turbo/unload_candidate'), f.calls[1].url);
+});
+
+test('the headers of a call are the caller\'s, Content-Type and Authorization: the key is in no other header', async () => {
+  for (const cfg of [DIRECT, SERVE]) {
+    const f = fakeFetch();
+    await mk(cfg, f).send({ id: 'kitchen' }, { base: 'v1', method: 'POST', path: '/chat/completions', body: { a: 1 }, headers: { 'X-Probe': 'yes', authorization: 'Bearer other' } });
+    const h = f.calls[0].init.headers;
+    const names = Object.keys(h).map((n) => n.toLowerCase()).sort();
+    assert.deepEqual(names, cfg.method === 'serve' ? ['authorization', 'content-type', 'x-probe', 'x-ttwui-target'] : ['authorization', 'content-type', 'x-probe']);
+    for (const [n, v] of Object.entries(h)) {
+      if (n.toLowerCase() !== 'authorization') assert.ok(!String(v).includes(KEY), n + ' holds the key');
+      else assert.equal(v, 'Bearer ' + KEY);
+    }
+  }
+});

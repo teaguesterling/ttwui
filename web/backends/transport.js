@@ -14,11 +14,14 @@
   }
   function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
-  // A request path is "/" and segments: no scheme, host, "//", "@", "\", "?", "#", "..", space or control character.
+  // A request path is "/" and segments: no scheme, host, "//", "@", "\\", "?", "#", space or control character,
+  // no encoded backslash (%5c) or NUL (%00), and no "." or ".." segment. A segment is cut at "/" and at %2f, and
+  // %2e counts as ".", because fetch decodes it. A %2f inside a name stays: a model id is sent as Qwen%2FQwen3.
   function checkPath(path) {
     var ok = typeof path === 'string' && path.charAt(0) === '/' && path.indexOf('//') < 0 &&
-      !/[@\\?#\s\u0000-\u001f\u007f]/.test(path) && path.split('/').indexOf('..') < 0;
-    if (!ok) throw fail('bad-path', 'a request path must start with "/" and hold no scheme, host, "//", "@", "\\", "?", "#" or ".."');
+      !/[@\\?#\s\u0000-\u001f\u007f]/.test(path) && !/%(5c|00)/i.test(path) &&
+      !path.split(/\/|%2f/i).some(function (seg) { var d = seg.replace(/%2e/gi, '.'); return d === '.' || d === '..'; });
+    if (!ok) throw fail('bad-path', 'a request path must start with "/" and hold no scheme, host, "//", "@", "\\", "?", "#", "." or ".." segment, or encoded "\\" or NUL');
     return path;
   }
 
