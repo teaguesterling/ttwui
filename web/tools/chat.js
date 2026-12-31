@@ -112,7 +112,7 @@
         if (ev.cut.withhold) {            // cutoff fail: a cut answer is not shown (source: cut_exit)
           yield { type: 'record', record: add('error', ev.cut.notice, ev.model, { code: 'cut' }) };
         } else {
-          yield { type: 'record', record: add('answer', ev.text, ev.model, { cut: ev.cut.cut, finishReason: ev.finishReason }) };
+          yield { type: 'record', record: add('answer', rules.scrub(ev.text, ctx.environ || {}).text, ev.model, { cut: ev.cut.cut, finishReason: ev.finishReason }) };
         }
       }
     } catch (e) {

@@ -304,6 +304,23 @@ test('askBeforeModelChange unload asks when the device did not answer the unload
   assert.equal(d.transport.calls.filter((c) => c.req.path.endsWith('/start/stream')).length, 0);
 });
 
+test('a missing confirm function refuses a load that needs a question', async () => {
+  const d = device();
+  const { t, ctx } = ctxOf(d);
+  delete ctx.confirm;
+  ctx.settings.values.askBeforeModelChange = 'always';
+  await assert.rejects(ensure(t, GEMMA, ctx), (e) => e.code === 'declined');
+  assert.equal(d.transport.calls.filter((c) => c.req.path.endsWith('/start/stream')).length, 0);
+});
+
+test('a secret in an assistant turn of the history is scrubbed before it is sent', async () => {
+  const d = device();
+  const { t, ctx } = ctxOf(d, { environ: { KITCHEN_KEY: KEY } });
+  await chat(t, [user('q1'), { role: 'assistant', content: 'the key is ' + KEY }, user('q2')], P(), ctx);
+  const sent = JSON.stringify(chatBody(d.transport));
+  assert.ok(!sent.includes(KEY), 'the key was sent');
+});
+
 test('always asks on every load', async () => {
   const d = device();
   const asked = [];

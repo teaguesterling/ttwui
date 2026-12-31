@@ -309,3 +309,10 @@ test('a thread with only not-recorded exchanges is called New thread in the view
   const events = await run(t, { prompt: 'private first question', thread: 't2', record: false }, ctx);
   assert.equal(lastThread(events).name, 'New thread');
 });
+
+test('an answer that echoes a secret of the environment is stored without it', async () => {
+  const { t, ctx, threads } = setup({ chat: [piece('the key is ' + KEY), finish('stop'), DONE] }, { environ: { KITCHEN_KEY: KEY } });
+  const events = await run(t, { prompt: 'what is it', thread: 't1' }, ctx);
+  assert.ok(!JSON.stringify(threads.puts).includes(KEY), 'stored');
+  assert.ok(!JSON.stringify(lastThread(events)).includes(KEY), 'in the view thread');
+});

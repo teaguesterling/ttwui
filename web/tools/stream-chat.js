@@ -42,11 +42,11 @@
     var rules = ctx.rules || ns.rules;
     var sig = ctx.signal;
 
-    // 1. The key, or any secret of the page's environment, never leaves in a user message (source: scrub).
+    // 1. The key, or any secret of the page's environment, never leaves in a message of the history (source: scrub).
     var environ = ctx.environ || {};
     var found = [];
     var sent = messages.map(function (m) {
-      if (m.role !== 'user' || typeof m.content !== 'string') return { role: m.role, content: m.content };
+      if (typeof m.content !== 'string') return { role: m.role, content: m.content };
       var r = rules.scrub(m.content, environ);
       r.found.forEach(function (n) { if (found.indexOf(n) < 0) found.push(n); });
       return { role: m.role, content: r.text };
