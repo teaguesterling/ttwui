@@ -7,7 +7,7 @@ const base = { finishReason: 'length', limit: 1200, hasContent: true };
 
 test('length with content is cut and exits 4 at the default level — source: cutoff, cut_warning, cut_exit', () => {
   const r = cut(base);
-  assert.deepEqual(r, { cut: true, level: 'error', exitCode: 4,
+  assert.deepEqual(r, { cut: true, level: 'error', exitCode: 4, withhold: false,
     notice: 'the answer stops at the limit of 1200 tokens. Give more with a higher max_tokens.' });
 });
 
@@ -28,6 +28,18 @@ test('level fail gives the notice and the code — source: cut_warning (CUT for 
   assert.ok(r.notice);
 });
 
+test('only level fail withholds the answer; error shows it with the notice — source: cut_exit (runs before ask returns)', () => {
+  const err = cut({ ...base, level: 'error' });
+  const fail = cut({ ...base, level: 'fail' });
+  assert.equal(err.withhold, false);
+  assert.equal(fail.withhold, true);
+  assert.equal(err.exitCode, fail.exitCode);          // both give the code; they differ in the answer
+  for (const level of ['ok', 'warn']) assert.equal(cut({ ...base, level }).withhold, false, level);
+  // an answer that was not cut is never withheld, at any level
+  assert.equal(cut({ ...base, level: 'fail', finishReason: 'stop' }).withhold, false);
+  assert.equal(cut({ ...base, level: 'fail', hasContent: false }).withhold, false);
+});
+
 test('unknown level means error — source: cutoff', () => {
   for (const level of ['loud', '', null, 'OK']) {
     const r = cut({ ...base, level });
@@ -43,7 +55,7 @@ test('the limit named in the notice is the limit that was in effect (512 stays 5
 
 test('stop is not cut', () => {
   const r = cut({ ...base, finishReason: 'stop' });
-  assert.deepEqual(r, { cut: false, level: 'error', exitCode: 0, notice: null });
+  assert.deepEqual(r, { cut: false, level: 'error', exitCode: 0, withhold: false, notice: null });
   assert.equal(cut({ ...base, finishReason: null }).cut, false);
 });
 

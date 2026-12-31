@@ -16,6 +16,7 @@
       notice = 'the answer stops at the limit of ' + o.limit + ' tokens. Give more with a higher max_tokens.';
       if (level === 'error' || level === 'fail') exitCode = CUT_CODE;
     }
-    return { cut: cut, level: level, exitCode: exitCode, notice: notice };
+    // Level fail also withholds the answer: cut_exit() ends ttt before the answer is printed.
+    return { cut: cut, level: level, exitCode: exitCode, withhold: cut && level === 'fail', notice: notice };
   };
 })();
