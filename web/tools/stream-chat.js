@@ -33,7 +33,8 @@
   //   {type: "scrubbed", names}  first, when a secret was cut out of a user message
   //   {type: "piece", text}      each part of the answer
   //   {type: "done", text, finishReason, cut, model, thinking}
-  // params: the chat record's params (model, think, max_tokens, timeout, cutoff), plus optional onProgress.
+  // params: the chat record's params (model, think, max_tokens, timeout, cutoff), plus optional onProgress (load
+  // progress) and onModel (the model chosen).
   // Errors carry .code: stream, empty, reasoned-only, not-installed, declined, load-failed, load-timeout, aborted,
   // key-rejected, device-locked, queue-full, unreachable, timeout.
   async function* streamChat(messages, params, ctx) {
@@ -67,6 +68,8 @@
       var loaded = listing.items.filter(function (i) { return i.running && i.installed && isChatModel(i.id); })[0];
       model = loaded ? loaded.id : rules.resolveModel(plan.role || 'fast', installed, ropts);
     }
+
+    if (params.onModel) params.onModel(model);   // the view needs it for Stop, before a load can take minutes
 
     // 4. Load it (asks first when the setting says so).
     await ns.tools.ensureLoaded.ensureLoaded(model, ctx, { listing: listing, onProgress: params.onProgress });

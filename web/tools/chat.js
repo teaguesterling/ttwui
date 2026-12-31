@@ -1,0 +1,145 @@
+(function () {
+  'use strict';
+  var ns = (globalThis.ttwui = globalThis.ttwui || {});
+  var g = (ns.tools = ns.tools || {});
+
+  // Threads that hold a not-recorded exchange, kept for the life of the page: id -> {thread, persisted}.
+  // Everything else is read from ctx.threads. A fresh page starts empty, so a reload drops these exchanges.
+  var LIVE = Object.create(null);
+  // The request in flight for each backend: id -> {ac, model}. One at a time per device (source: Device.lock).
+  var ACTIVE = Object.create(null);
+
+  function copy(x) { return JSON.parse(JSON.stringify(x)); }
+  function fail(code, message) {
+    var e = new Error(message);
+    e.code = code;
+    return e;
+  }
+
+  function newId() {
+    return 'thread-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  }
+
+  // The thread to continue: a copy of the stored one, or the in-memory one when it holds a not-recorded exchange,
+  // or a new one. A rename in the store wins over the memory; a thread deleted from the store is not brought back.
+  async function loadThread(id, prompt, ctx) {
+    var stored = ctx.threads ? await ctx.threads.get(id) : null;
+    var live = LIVE[id];
+    if (live && stored) return { thread: Object.assign(copy(stored), { records: live.thread.records }), persisted: true };
+    if (live && !live.persisted) return live;
+    if (live) delete LIVE[id];
+    if (stored) return { thread: copy(stored), persisted: true };
+    var name = prompt.trim().slice(0, 40) || 'New thread';
+    return { thread: { id: id, name: name, device: ctx.backend && ctx.backend.id, options: null, records: [] }, persisted: false };
+  }
+
+  // The messages of earlier turns: each user record that has an answer, and the answer. Error records, a user
+  // record whose exchange failed, and not-recorded exchanges are not sent.
+  function history(records) {
+    var kept = records.filter(function (r) { return !r.notRecorded; });
+    var out = [];
+    for (var i = 0; i < kept.length; i++) {
+      if (kept[i].kind === 'user' && kept[i + 1] && kept[i + 1].kind === 'answer') {
+        out.push({ role: 'user', content: kept[i].text });
+        out.push({ role: 'assistant', content: kept[i + 1].text });
+        i++;
+      }
+    }
+    return out;
+  }
+
+  // Sends one prompt on a thread and yields what happens:
+  //   {type: "record", record}  each record as it is added (the user record first)
+  //   {type: "scrubbed" | "piece" | "done", ...}  as streamChat yields them
+  //   {type: "thread", thread}  last, in every case: the thread as the view shows it
+  // A failed exchange throws after that, with its .code. A declined load or a Stop leaves the user record only.
+  async function* run(params, ctx) {
+    var p = params || {};
+    if (typeof p.prompt !== 'string' || !p.prompt) { throw Object.assign(new Error('parameter "prompt" is required'), { code: 'bad-param', param: 'prompt' }); }
+    var rules = ctx.rules || ns.rules;
+    var options = {
+      model: p.model == null ? null : p.model,
+      think: p.think == null ? null : p.think,
+      max_tokens: p.max_tokens == null ? 1200 : p.max_tokens,      // UI design, Controls
+      timeout: p.timeout == null ? 60 : p.timeout,
+      cutoff: p.cutoff || 'error',
+    };
+    var keep = p.record !== false;
+    var id = typeof p.thread === 'string' && p.thread ? p.thread : newId();
+    // The stored text, and the thread name made from it, never hold a secret of the page's environment.
+    var storedText = rules.scrub(p.prompt, ctx.environ || {}).text;
+    var loaded = await loadThread(id, storedText, ctx);
+    var thread = loaded.thread;
+    var persisted = loaded.persisted;
+    var device = ctx.backend && ctx.backend.id;
+
+    function add(kind, text, model, extra) {
+      var r = Object.assign({ kind: kind, text: text, device: device, model: model, time: new Date(ctx.now ? ctx.now() : Date.now()).toISOString(), options: options }, extra || {});
+      if (!keep) r.notRecorded = true;
+      thread.records.push(r);
+      return r;
+    }
+    function view() { return copy(thread); }
+    async function save() {
+      if (keep && ctx.threads) {
+        var out = copy(thread);
+        out.records = out.records.filter(function (r) { return !r.notRecorded; });
+        await ctx.threads.put(id, out);
+        persisted = true;
+      }
+      if (thread.records.some(function (r) { return r.notRecorded; })) LIVE[id] = { thread: thread, persisted: persisted };
+      else delete LIVE[id];
+    }
+
+    var messages = history(thread.records).concat([{ role: 'user', content: p.prompt }]);
+    yield { type: 'record', record: add('user', storedText, options.model) };
+
+    var ac = new AbortController();
+    if (ctx.signal) {
+      if (ctx.signal.aborted) ac.abort();
+      else ctx.signal.addEventListener('abort', function () { ac.abort(); }, { once: true });
+    }
+    var active = { ac: ac, model: null };
+    if (device) ACTIVE[device] = active;
+    var failure = null;
+    try {
+      var sctx = Object.assign({}, ctx, { signal: ac.signal });
+      var sparams = Object.assign({}, options, { onModel: function (m) { active.model = m; } });
+      for await (var ev of ns.tools.streamChat.streamChat(messages, sparams, sctx)) {
+        yield ev;
+        if (ev.type !== 'done') continue;
+        if (ev.cut.withhold) {            // cutoff fail: a cut answer is not shown (source: cut_exit)
+          yield { type: 'record', record: add('error', ev.cut.notice, ev.model, { code: 'cut' }) };
+        } else {
+          yield { type: 'record', record: add('answer', ev.text, ev.model, { cut: ev.cut.cut, finishReason: ev.finishReason }) };
+        }
+      }
+    } catch (e) {
+      failure = e;
+    } finally {
+      if (device && ACTIVE[device] === active) delete ACTIVE[device];
+    }
+    if (failure && failure.code !== 'declined' && failure.code !== 'aborted') {
+      yield { type: 'record', record: add('error', failure.message, active.model, { code: failure.code || 'error' }) };
+    }
+    await save();
+    yield { type: 'thread', thread: view() };
+    if (failure) throw failure;
+  }
+
+  // Stop: abort the request in flight to this backend, then ask the device to interrupt the model.
+  // A failed interrupt is not an error to the user (Controls table, Stop).
+  async function stop(ctx) {
+    var a = ACTIVE[ctx.backend && ctx.backend.id];
+    if (!a) return;
+    a.ac.abort();
+    if (!a.model) return;
+    try {
+      // not with the caller's signal: the view may have aborted it already
+      await ns.backends.device.deviceJson(Object.assign({}, ctx, { signal: undefined }), 'mgmt',
+        '/models/' + encodeURIComponent(a.model) + '/interrupt', { method: 'POST' });
+    } catch (e) { /* the request is already stopped */ }
+  }
+
+  g.chat = { run: run, stop: stop };
+})();

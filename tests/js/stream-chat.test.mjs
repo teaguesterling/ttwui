@@ -1,85 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadScripts } from './load.mjs';
+import { FILES, KEY, TURBO, GEMMA, BIG, FIXED, frame, piece, reasoning, finish, DONE, NORMAL, device, paths, chatBody } from './fake-device.mjs';
 
-const FILES = ['data.js', 'rules/answer-cut.js', 'rules/load-before-use.js', 'rules/printable.js', 'rules/resolve-model.js',
-  'rules/scrub.js', 'rules/think-fast.js', 'backends/sse.js', 'backends/device.js', 'tools/models.js',
-  'tools/ensure-loaded.js', 'tools/stream-chat.js'];
 const load = () => loadScripts(FILES);
-const KEY = 'test-key-kitchen-0000';
-const TURBO = 'Qwen/Qwen3.6-35B-A3B-Turbo';
-const GEMMA = 'google/gemma-4-26B-A4B-it';
-const BIG = 'big/model-x';
-const FIXED = 'think/fixed';
-const enc = new TextEncoder();
-const tick = () => new Promise((r) => setImmediate(r));
-
-const frame = (obj) => 'data: ' + JSON.stringify(obj) + '\n\n';
-const piece = (text) => frame({ choices: [{ delta: { content: text }, finish_reason: null }] });
-const reasoning = (text) => frame({ choices: [{ delta: { reasoning_content: text }, finish_reason: null }] });
-const finish = (reason) => frame({ choices: [{ delta: {}, finish_reason: reason }] });
-const DONE = 'data: [DONE]\n\n';
-const NORMAL = [piece('Hel'), piece('lo'), finish('stop'), DONE];
-
-// Like fetch, the body errors with an AbortError when the request signal aborts.
-function sseResponse(chunks, { hang = false, status = 200, signal } = {}) {
-  let i = 0;
-  const body = new ReadableStream({
-    start(ctl) {
-      if (signal) signal.addEventListener('abort', () => { try { ctl.error(new DOMException('aborted', 'AbortError')); } catch (e) { /* closed */ } });
-    },
-    pull(ctl) {
-      if (i < chunks.length) { ctl.enqueue(enc.encode(chunks[i++])); return; }
-      if (hang) return new Promise(() => {});   // the stream stalls (released by cancel)
-      ctl.close();
-    },
-  });
-  return new Response(body, { status, headers: { 'Content-Type': 'text/event-stream' } });
-}
-const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
-
-// A device behind a fake transport: the shapes of tests/stub_device.py.
-function device(over = {}) {
-  const st = {
-    models: [TURBO, GEMMA, BIG, FIXED], running: [TURBO], thinking: { [FIXED]: { supported: true, toggleable: false, enabled_by_default: true } },
-    chat: NORMAL, chatStatus: 200, chatHang: false, startChunks: [frame({ status: 'loading', progress: 0.5 }), DONE], startHang: false,
-    startLoads: true, startStatus: 200, ...over,
-  };
-  const calls = [];
-  const transport = {
-    calls,
-    async send(backend, req) {
-      calls.push({ backend, req });
-      const key = req.method + ' ' + req.base + ' ' + req.path;
-      if (key === 'GET v1 /models') return json({ object: 'list', data: st.models.map((id) => ({ id })) });
-      if (key === 'GET mgmt /models/') {
-        return json({ models: st.models.map((id) => ({ model_id: id, installed: true, ...(st.thinking[id] ? { thinking: st.thinking[id] } : {}) })) });
-      }
-      if (key === 'GET mgmt /models/running') {
-        return json({ running: st.running, instances: { running: st.running.map((m) => ({ model_id: m, npu_usage: 0.3, status: 'running' })) } });
-      }
-      if (key === 'POST v1 /chat/completions') return sseResponse(st.chat, { hang: st.chatHang, status: st.chatStatus, signal: req.signal });
-      const m = /^\/models\/(.+)\/(unload_candidate|start\/stream)$/.exec(req.path);
-      if (m && req.base === 'mgmt') {
-        const id = decodeURIComponent(m[1]);
-        if (m[2] === 'unload_candidate' && req.method === 'GET') {
-          const need = id === BIG;
-          return json({ unload_required: need, npu_required: 0.6, npu_available: need ? 0.3 : 0.9,
-            candidate: need ? { model_id: GEMMA } : null, target_model: { npu_usage: 0.6 } });
-        }
-        if (m[2] === 'start/stream' && req.method === 'POST') {
-          if (st.startLoads) st.running = st.running.concat([id]);
-          return sseResponse(st.startChunks, { hang: st.startHang, status: st.startStatus, signal: req.signal });
-        }
-      }
-      return new Response('{}', { status: 404 });
-    },
-  };
-  return { st, transport };
-}
-const paths = (transport) => transport.calls.map((c) => c.req.method + ' ' + c.req.path);
-const chatBody = (transport) => transport.calls.find((c) => c.req.path === '/chat/completions').req.body;
-
 function ctxOf(dev, extra = {}) {
   const t = load();
   const settings = { values: { askBeforeModelChange: 'unload' }, async get(n) { return this.values[n]; } };
@@ -445,4 +369,13 @@ test('a declined load stops the chat before any chat request', async () => {
   ctx.settings.values.askBeforeModelChange = 'always';
   await assert.rejects(chat(t, [user('hi')], P({ model: GEMMA }), ctx), (e) => e.code === 'declined');
   assert.ok(!paths(d.transport).includes('POST /chat/completions'));
+});
+
+test('params.onModel is told the model as soon as it is chosen, before the load and the request', async () => {
+  const d = device({ running: [TURBO] });
+  const { t, ctx } = ctxOf(d);
+  ctx.settings.values.askBeforeModelChange = 'always';
+  const seen = [];
+  await chat(t, [user('hi')], P({ model: GEMMA, onModel: (m) => seen.push([m, paths(d.transport).some((p) => p.includes('start/stream'))]) }), ctx);
+  assert.deepEqual(seen, [[GEMMA, false]]);
 });
