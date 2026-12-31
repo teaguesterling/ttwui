@@ -2,13 +2,11 @@
 
 Dec 30, 2026
 
-> **Status: one point is open, decision pending.** This page comes from the design session. It says "there is no server mode" and that the page calls the device directly with a bearer key. That conflicts with `ttwui-serve` (merged) and with the architecture design (`2026-12-29-ttwui-design.md`, section 1). Until the decision is made, treat each text below that depends on it as open: the section "How it fits together", the First run bullet about server mode, and the Errors bullet about message 2. The rest of this page does not depend on it.
-
 Build ttwui as static files that call the Tiiny device, a utote store and MCP servers directly from the browser. ttwui does not run ttt. It follows the same names and rules as ttt. Version one is the chat path: connect a device, unlock, chat in a thread, and set the options for a message. This page replaces the ttwui UI spec for the builder.
 
 ## How it fits together
 
-**Open, decision pending.** The text of this section is the design session's proposal. Whether ttwui has a server mode (`ttwui-serve`) beside static files is not settled. Do not build either reading from this section alone.
+**Decision, 2026-12-30, owner:** "Keep as the CORS method." `ttwui-serve` stays. It is the owner's method for cross-origin calls to the device (limit 1 below). It sits behind the transport module, as an option beside a direct call. The UI shows no mode name. This replaces the design session's text "there is no server mode".
 
 *Diagram: The page calls the device, the store and MCP servers directly (data paths · 1 page, 3 services)*
 
@@ -33,7 +31,7 @@ The owner decided these rules on 2026-12-30:
 
 **Three browser limits, and who solves them.** A browser limits a page that calls a different origin. The owner solves these limits; the builder does not. The owner’s plan on 2026-12-30:
 
-1. **Cross-origin calls to the device.** The owner will supply a method. It is not specified yet.
+1. **Cross-origin calls to the device.** The owner's method is `ttwui-serve`, the proxy that is merged in this repository. It is an option beside a direct call, behind the transport module. The transport module reads the base address of each service from configuration, so the choice is a setting, not a screen.
 2. **HTTP and HTTPS.** The device can serve both. ttwui will also ship as a Tiiny app. A Tiiny app has a built-in route to the device.
 3. **Origins of the store and of MCP servers.** The owner may add a page that prepares the configuration for a site that is almost static. This is not decided.
 
@@ -78,7 +76,6 @@ Artboard: First run.
 - Ask for three things: the device address, the device key, and a new passphrase.
 - The passphrase locks the keys in this browser. Do not show a key again after the save. Do not put a key in a URL.
 - Test the connection before the save. Show the result in words.
-- The artboard has a note about server mode. Open, decision pending: the design session says to ignore it, because it says there is no server mode.
 - **Done when:** a new browser profile gets from this screen to an empty thread with one device saved.
 
 ### Unlock
@@ -150,7 +147,7 @@ Artboard: Settings.
 Artboard: Errors.
 
 - Use the wording and the buttons on the artboard. Each message says what happened and what to do next.
-- Message 2 (a route blocked in static mode). Open, decision pending: the design session says to leave it out, because it says there is no server mode.
+- Message 2 (a route blocked by the browser's cross-origin limit). Use the wording and the buttons on the artboard, but drop any text that names a mode. The UI shows no mode name.
 - The artboard shows a limit of 512 tokens. The default is 1200; show the limit that was in effect.
 - Add one message that is not drawn: the device is locked. A locked device answers the model API with status 502. Offer one button that sends the device key to the unlock route, then tries the request again.
 - **Done when:** each of the nine cases can be forced in a test and shows its message.
@@ -197,6 +194,8 @@ Two cautions from the TTt documents:
 ## Build constraints
 
 - Static files only: plain HTML, CSS and classic scripts. No build step.
+- Where a layout and this page differ, this page wins. Examples: the layouts show a 512-token cut limit (default 1200) and a 120 s timeout (this page: 60 s). The layouts are left unchanged.
+- The Google Fonts link in each layout is for the layouts only. The product self-hosts its fonts or uses system fonts.
 - Start from `ttwui.css` (in the repo: `docs/design/layouts/ttwui.css`; the layouts are the artboards, one HTML file each, with pictures in `docs/design/layouts/png/`). It holds the seven themes, each with a light and a dark set of tokens, and all the components.
 - Layout works at 390 px and at desktop width. The stylesheet uses container queries for the narrow layout.
 - Tap targets are 44 px or more. Keyboard focus is always visible.
