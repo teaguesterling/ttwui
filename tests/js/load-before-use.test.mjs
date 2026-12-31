@@ -43,7 +43,7 @@ test('control characters from the device are stripped from the notice — source
   assert.doesNotMatch(r2.notice, /[\x00-\x1f\x7f-\x9f]/);
 });
 
-// One test per Unicode class that printable() removes (CISO Low): Cc, Cf, Zl, Zp, Co, Cn.
+// One test per Unicode class that printable() removes (security review, Low): Cc, Cf, Zl, Zp, Co, Cn.
 const classes = {
   'Cc (control)': '\u001b\u0085\u007f',
   'Cf (format: bidi override, zero width, BOM, soft hyphen)': '\u202e\u200b\ufeff\u00ad',
