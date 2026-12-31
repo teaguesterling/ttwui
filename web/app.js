@@ -16,12 +16,15 @@
 
     var started = await store.hasAccount(provider);
     var state;
+    function lockNow(st) { clearTimeout(ns.app.lockTimer); st.lock(); if (state === st) { state = null; showUnlock(); } }
     function lockLater(st) {
       clearTimeout(ns.app.lockTimer);
-      st.settings.get('lockMinutes').then(function (mins) {
+      function arm(mins) {
         var ms = Math.max(0.01, Number(mins) || 15) * 60000;
-        ns.app.lockTimer = setTimeout(function () { st.lock(); state = null; showUnlock(); }, ms);
-      });
+        ns.app.lockTimer = setTimeout(function () { lockNow(st); }, ms);
+      }
+      // If the read fails (the store was locked before it answered), the default time applies and no rejection escapes.
+      st.settings.get('lockMinutes').then(arm, function () { arm(15); });
     }
     function dropHash() { if (globalThis.history && globalThis.history.replaceState) globalThis.history.replaceState(null, '', loc.pathname + loc.search); }
     async function enter(st) {
@@ -44,15 +47,15 @@
         openState: async function (p) {
           var st = await store.openState({ provider: provider, password: p });
           // Only the sealed origins document is read here; no backends/<id> document is opened before tighten.
-          // Any failure after the store is open (a missing or malformed document) tightens to nothing and locks the store.
+          // Any failure after the store is open (a missing or malformed document) locks the store first, then tightens to nothing.
           try {
             var origins = await st.origins();
             if (origins === null && await st.hasBackends()) throw new Error('the origins document is missing');   // never rebuilt from the keys
             ns.csp.tighten(origins || []);
           } catch (e) {
-            ns.csp.tighten([]);
-            st.lock();
-            throw Object.assign(new Error('the origins document cannot be used'), { code: 'origins-missing' });
+            st.lock();                                       // first: a throwing tighten must not leave the store open
+            try { ns.csp.tighten([]); } catch (e2) { /* the store is locked and the page makes no device call */ }
+            throw Object.assign(new Error('the origins document is missing or malformed'), { code: 'origins-missing' });
           }
           return st;
         },

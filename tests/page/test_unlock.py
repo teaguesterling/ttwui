@@ -114,3 +114,27 @@ def test_a_store_opened_by_first_run_locks_again_when_the_connection_test_fails_
     p.clock.run_for("16:00")
     p.wait_for_selector("#un-pass", timeout=10000)
     assert p.locator("#fr-key").count() == 0
+
+
+def test_a_lock_that_lands_before_the_lock_time_read_returns_raises_no_unhandled_rejection(session):
+    # lockLater reads the lockMinutes setting. If the store is locked before that read answers, the read rejects;
+    # the page must catch it (an unhandled rejection is a silent failure of the lock timer).
+    session.page.add_init_script(
+        "window.__unhandled=[];window.addEventListener('unhandledrejection',e=>window.__unhandled.push(String(e.reason&&e.reason.message)));")
+    session.goto()
+    session.first_run()
+    _reload_to_unlock(session)
+    session.page.evaluate("""() => {
+      const open = ttwui.state.store.openState;
+      ttwui.state.store.openState = async function () {
+        const st = await open.apply(this, arguments);
+        const get = st.settings.get;
+        st.settings.get = function (name) { if (name === 'lockMinutes') return Promise.reject(new Error('locked before the read')); return get.apply(this, arguments); };
+        return st;
+      };
+    }""")
+    _unlock(session)
+    session.page.wait_for_selector("#thread", timeout=30000)
+    import time
+    time.sleep(1)
+    assert session.page.evaluate("window.__unhandled") == []

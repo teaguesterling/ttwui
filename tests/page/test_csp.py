@@ -250,3 +250,32 @@ def test_a_failing_origins_read_after_the_store_opens_tightens_to_nothing_locks_
     session.page.evaluate("fetch(%r, {mode: 'no-cors'}).catch(() => 0)" % (session.device_url + "/v1/models"))
     time.sleep(1)
     assert [v for v in session.violations_seen()[before:] if v["d"].startswith("connect-src")], "the policy was not tightened"
+
+
+def test_the_store_is_locked_even_when_tighten_itself_throws(session):
+    # A failure after the store opens must lock the store first. If tighten is called first and throws, the lock
+    # never runs and the open store stays in the page.
+    session.goto()
+    session.first_run()
+    session.page.reload()
+    session.page.wait_for_selector("#un-pass")
+    session.page.evaluate("""() => {
+      window.__locked = 0;
+      const open = ttwui.state.store.openState;
+      ttwui.state.store.openState = async function () {
+        const st = await open.apply(this, arguments);
+        const lock = st.lock;
+        st.lock = function () { window.__locked += 1; return lock.apply(this, arguments); };
+        st.origins = async function () { throw new Error('malformed meta/origins'); };
+        return st;
+      };
+      ttwui.csp.tighten = function () { throw new Error('no document.head'); };
+    }""")
+    session.page.fill("#un-pass", PASSPHRASE)
+    session.page.click("#un-go")
+    session.page.wait_for_selector("#origins-error", timeout=30000)
+    assert session.page.evaluate("window.__locked") >= 1, "the open store was left open when tighten threw"
+    assert session.page.locator("#thread").count() == 0
+    # the text covers a damaged document as well as a missing one
+    text = session.page.inner_text("#origins-error")
+    assert "missing or damaged" in text, text
