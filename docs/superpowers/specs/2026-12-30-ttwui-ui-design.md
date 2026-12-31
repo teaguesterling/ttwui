@@ -205,6 +205,10 @@ Two cautions from the TTt documents:
 - The Google Fonts link in each layout is for the layouts only. The product self-hosts its fonts or uses system fonts.
 - Start from `ttwui.css` (in the repo: `docs/design/layouts/ttwui.css`; the layouts are the artboards, one HTML file each, with pictures in `docs/design/layouts/png/`). It holds the seven themes, each with a light and a dark set of tokens, and all the components.
 - Layout works at 390 px and at desktop width. The stylesheet uses container queries for the narrow layout.
+- The built UI loads its fonts from its own files and makes no third-party request.
+- The built UI accepts only the seven theme names and the two modes from a query value, and never copies a query value into markup.
+- The transport module sends the device key only to a base address from the owner's configuration. It never sends it to an address from a URL, a thread or a model answer.
+- `ttwui-serve` listens on a non-loopback address only with an operator target allowlist (planned).
 - Tap targets are 44 px or more. Keyboard focus is always visible.
 - The repository is public. Put no real names, hosts, addresses or keys in any file.
 - The mockup files are not product code. They use a canvas format. Copy the stylesheet and the markup patterns; write the scripts new.
