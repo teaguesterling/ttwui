@@ -204,3 +204,20 @@ def test_a_link_with_the_add_device_hash_decrypts_no_saved_device_key(session, s
     session.page.wait_for_selector("#fr-address")
     assert session.page.locator("#fr-pass-block").is_visible()      # asks for the passphrase: no saved state is open
     assert len(stub.requests) == before
+
+
+def test_after_unlock_connect_src_is_self_the_serve_base_and_the_saved_origins_and_a_saved_origin_is_reachable(session):
+    session.goto()
+    session.first_run()
+    _unlock(session)
+    metas = _policies(session.page)
+    sources = [set(m.split("connect-src", 1)[1].split(";")[0].split()) for m in metas if "connect-src" in m and m.startswith("connect-src")]
+    assert sources, metas
+    tight = sources[-1]
+    base = session.page.evaluate("ttwui.config.transport.base")
+    expected = {"'self'", session.device_url} | ({base} if base else set())
+    assert tight == expected, (tight, expected)
+    before = len(session.violations_seen())
+    session.page.evaluate("fetch(%r, {mode: 'no-cors'}).catch(() => 0)" % (session.device_url + "/v1/models"))
+    time.sleep(1)
+    assert [v for v in session.violations_seen()[before:] if v["d"].startswith("connect-src")] == []

@@ -426,3 +426,26 @@ test('eraseAll deletes the ds-unlock and ds-pair databases too (best effort)', a
   } finally { delete globalThis.indexedDB; }
   assert.deepEqual(deleted.sort(), ['ds-pair', 'ds-unlock']);
 });
+
+// F1: the test opens meta/origins through the same Store the page uses, and reads the decrypted document itself.
+async function openedOriginsDoc(b) {
+  let seen = null;
+  const docs = b.U.Store.prototype.docs;
+  b.U.Store.prototype.docs = function (...a) { seen = this; return docs.apply(this, a); };
+  try {
+    const state = await b.store.openState({ provider: b.provider, password: PASS, create: true });
+    await state.backends.put(dev('kitchen'));
+    await state.backends.put(dev('garage', '192.0.2.8:8080'));
+    const doc = await seen.docs('meta').get('meta/origins');
+    assert.ok(doc.exists);
+    return doc.data();
+  } finally { b.U.Store.prototype.docs = docs; }
+}
+
+test('origins: the decrypted meta/origins document has the one field origins, and every entry is scheme://host[:port] only', async () => {
+  const data = await openedOriginsDoc(boot());
+  assert.deepEqual(Object.keys(data), ['origins']);
+  assert.equal(data.origins.length, 2);
+  for (const o of data.origins) assert.match(o, /^https?:\/\/[^/?#@\s]+$/);
+  assert.ok(!JSON.stringify(data).includes(KEY));
+});

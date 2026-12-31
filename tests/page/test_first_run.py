@@ -278,3 +278,30 @@ def test_erase_removes_the_ds_databases_too(session):
     time.sleep(1)
     names = session.page.evaluate("async () => (await indexedDB.databases()).map(d => d.name)")
     assert not [n for n in names if n.startswith("ds-")], names
+
+
+def test_no_console_message_of_first_run_a_wrong_key_run_or_unlock_holds_a_key_or_a_passphrase(session):
+    from tests.page.conftest import FAKE_KEY
+    wrong_key, wrong_pass = "test-key-wrong-0000", "wrong-pass-zz9"
+    session.goto()
+    p = session.page
+    p.fill("#fr-address", session.device_url)
+    p.fill("#fr-key", wrong_key)
+    p.click("#fr-test")
+    session.wait_result()
+    assert "did not accept the key" in p.inner_text("#fr-result")
+    p.fill("#fr-key", FAKE_KEY)
+    p.fill("#fr-pass", PASSPHRASE)
+    p.click("#fr-save")
+    p.wait_for_selector("#thread", timeout=30000)
+    p.reload()
+    p.wait_for_selector("#un-pass")
+    p.fill("#un-pass", wrong_pass)
+    p.click("#un-go")
+    p.wait_for_selector("#un-error")
+    p.fill("#un-pass", PASSPHRASE)
+    p.click("#un-go")
+    p.wait_for_selector("#thread", timeout=30000)
+    for _, text in session.console:
+        for secret in (FAKE_KEY, wrong_key, PASSPHRASE, wrong_pass):
+            assert secret not in text, text
