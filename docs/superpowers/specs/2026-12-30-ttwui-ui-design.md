@@ -2,13 +2,13 @@
 
 Dec 30, 2026
 
-Build ttwui as static files that call the Tiiny device, a utote store and MCP servers directly from the browser. ttwui does not run ttt. It follows the same names and rules as ttt. Version one is the chat path: connect a device, unlock, chat in a thread, and set the options for a message. This page replaces the ttwui UI spec for the builder.
+Build ttwui as static files that call the Tiiny device, a utote store and MCP servers directly, or through the owner's cross-origin method, behind the transport module. ttwui does not run ttt. It follows the same names and rules as ttt. Version one is the chat path: connect a device, unlock, chat in a thread, and set the options for a message. This page replaces the ttwui UI spec for the builder.
 
 ## How it fits together
 
 **Decision, 2026-12-30, owner:** "Keep as the CORS method." `ttwui-serve` stays. It is the owner's method for cross-origin calls to the device (limit 1 below). It sits behind the transport module, as an option beside a direct call. The UI shows no mode name. This replaces the design session's text "there is no server mode".
 
-*Diagram: The page calls the device, the store and MCP servers directly (data paths · 1 page, 3 services)*
+*Diagram: The page calls the device, the store and MCP servers directly, or through the owner's cross-origin method, behind the transport module (data paths · 1 page, 3 services)*
 
 ttwui page · Static HTML, CSS and scripts · Runs in the browser · Does not run ttt\
 Tiiny device · Chat, models, unlock and status\
@@ -22,7 +22,7 @@ ttwui and ttt are separate apps. They use the same names, rules and protocols. T
 
 The owner decided these rules on 2026-12-30:
 
-- The page calls the device API directly. It sends the device key as a bearer token.
+- The page calls the device API directly, or through the owner's cross-origin method, behind the transport module. It sends the device key as a bearer token.
 - The page never runs ttt and never reads ttt files.
 - A ttwui thread is a record in a utote store. The store can be in the browser, or on a server if the owner configures one.
 - The settings and the saved names (agents, templates, MCP capabilities) also live in the utote store. They work with no server.
