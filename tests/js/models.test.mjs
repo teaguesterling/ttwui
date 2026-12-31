@@ -164,3 +164,13 @@ test('deviceJson takes a method, a body, a signal and a timeout, and passes them
   assert.equal(calls[0].timeoutMs, 5000);
   assert.equal(calls[0].signal, signal);
 });
+
+test('deviceJson with raw returns the unread Response after the same status checks', async () => {
+  const { backends } = load();
+  const mk = (status) => ({ transport: { async send() { return new Response('data: x\n\n', { status }); } }, backend: { id: 'kitchen' } });
+  const res = await backends.device.deviceJson(mk(200), 'v1', '/chat/completions', { method: 'POST', raw: true });
+  assert.equal(await res.text(), 'data: x\n\n');
+  for (const [status, code] of [[401, 'key-rejected'], [502, 'device-locked'], [429, 'queue-full'], [500, 'device-error']]) {
+    await assert.rejects(backends.device.deviceJson(mk(status), 'v1', '/x', { raw: true }), (e) => e.code === code, code);
+  }
+});

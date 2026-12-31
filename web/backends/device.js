@@ -14,7 +14,8 @@
   // that the Errors screen knows: key-rejected (401), device-locked (502: a locked device answers the model API
   // with 502, UI design, Errors), queue-full (429), unreachable, device-error (any other status, with .status).
   // timeout and aborted pass through from the transport. A message never holds the key or the body.
-  // opts: {method = "GET", body, signal, timeoutMs, infer}
+  // opts: {method = "GET", body, signal, timeoutMs, infer, raw}. With raw the Response comes back unread
+  // (a stream), after the same status checks.
   async function deviceJson(ctx, base, path, opts) {
     opts = opts || {};
     var req = { base: base, method: opts.method || 'GET', path: path };
@@ -35,6 +36,7 @@
     if (res.status === 502) throw fail('device-locked', who + ' is locked or not answering (502)', 502);
     if (res.status === 429) throw fail('queue-full', who + ' is busy (429)', 429);
     if (!res.ok) throw fail('device-error', who + ' answered with status ' + res.status, res.status);
+    if (opts.raw) return res;
     try {
       return await res.json();
     } catch (e) {
