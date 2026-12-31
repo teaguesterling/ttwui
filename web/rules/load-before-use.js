@@ -5,8 +5,9 @@
 
   function show(x) { return x === undefined || x === null ? '?' : x; }
 
-  // Text from the device goes into a notice: no control character (source: printable).
-  function printable(x) { return String(x).replace(/[\u0000-\u001f\u007f-\u009f]/g, ''); }
+  // Text from the device goes into a notice (source: printable). Every code point of the classes
+  // Cc, Cf (bidi overrides, zero width, tag characters), Zl, Zp, Co and Cn goes.
+  function printable(x) { return String(x).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}]/gu, ''); }
 
   // Source: ensure_service_model, Device.require_installed, Device._no_room_notice (bin/tiinylib.py @ 8bb899e).
   // `candidate` is the answer of GET /models/{id}/unload_candidate, or null when that call failed.
