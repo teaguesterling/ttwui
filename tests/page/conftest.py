@@ -19,14 +19,17 @@ ORIGINS = ["file", "http", "serve"]
 COMBOS = [(b, o) for b in BROWSERS for o in ORIGINS]
 
 
-@pytest.fixture(scope="session")
+# Module scope, not session scope: the sync Playwright driver keeps an asyncio loop running in the test thread until it
+# exits. A session-wide driver left that loop running, so a later test file that starts its own sync Playwright
+# (tests/py/test_reach_*.py) failed with "Sync API inside the asyncio loop" in one combined run.
+@pytest.fixture(scope="module")
 def pw():
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         yield p
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def browsers(pw):
     opened = {}
 
