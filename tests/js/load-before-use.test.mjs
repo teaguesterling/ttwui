@@ -33,6 +33,16 @@ test('unknown figures show a question mark', () => {
   assert.match(r2.notice, /unload another model \(\?%\)/);
 });
 
+test('control characters from the device are stripped from the notice — source: printable', () => {
+  const evil = 'v/m\x1b[31m\x07\u0085\ninjected\x00';
+  const r = lbu({ model: M, installed: [M], running: [], candidate: { unload_required: true, candidate: { model_id: evil } },
+    instances: [{ model_id: evil, npu_usage: 0.3 }] });
+  assert.doesNotMatch(r.notice, /[\x00-\x1f\x7f-\x9f]/);
+  assert.match(r.notice, /unload v\/m\[31minjected \(0\.3%\)/);      // the share still found by the raw id
+  const r2 = lbu({ model: 'a\x1bb', installed: ['a\x1bb'], running: [], candidate: null });
+  assert.doesNotMatch(r2.notice, /[\x00-\x1f\x7f-\x9f]/);
+});
+
 test('no candidate answer says the device did not say — source: Device._no_room_notice', () => {
   const r = lbu({ model: M, installed: [M], running: [], candidate: null });
   assert.deepEqual(r, { action: 'confirm-load', notice: 'the device did not say whether big/model-x fits beside the loaded models' });

@@ -5,22 +5,26 @@
 
   function show(x) { return x === undefined || x === null ? '?' : x; }
 
+  // Text from the device goes into a notice: no control character (source: printable).
+  function printable(x) { return String(x).replace(/[\u0000-\u001f\u007f-\u009f]/g, ''); }
+
   // Source: ensure_service_model, Device.require_installed, Device._no_room_notice (bin/tiinylib.py @ 8bb899e).
   // `candidate` is the answer of GET /models/{id}/unload_candidate, or null when that call failed.
   // `instances` is the running instance list of GET /models/running (model_id, npu_usage).
   g.loadBeforeUse = function loadBeforeUse(o) {
-    var model = o.model;
+    var model = o.model;     // matched as given; shown through printable()
+    var shown = printable(model);
     if (o.running.indexOf(model) >= 0) return { action: 'none', notice: null };
     if (o.installed.indexOf(model) < 0) {
-      return { action: 'refuse', notice: model + ' is not installed on this device' };
+      return { action: 'refuse', notice: shown + ' is not installed on this device' };
     }
     var c = o.candidate;
     if (!c) {
       return { action: 'confirm-load',
-        notice: 'the device did not say whether ' + model + ' fits beside the loaded models' };
+        notice: 'the device did not say whether ' + shown + ' fits beside the loaded models' };
     }
     if (!c.unload_required) {
-      return { action: 'confirm-load', notice: model + ' fits beside the loaded models' };
+      return { action: 'confirm-load', notice: shown + ' fits beside the loaded models' };
     }
     var victim = (c.candidate && c.candidate.model_id) || 'another model';
     var share;
@@ -29,7 +33,7 @@
     });
     var need = c.target_model && c.target_model.npu_usage;
     return { action: 'confirm-load',
-      notice: 'no room beside the loaded models: ' + model + ' needs ' + show(need) +
-        '% of the NPU, so the device will unload ' + victim + ' (' + show(share) + '%)' };
+      notice: 'no room beside the loaded models: ' + shown + ' needs ' + printable(show(need)) +
+        '% of the NPU, so the device will unload ' + printable(victim) + ' (' + printable(show(share)) + '%)' };
   };
 })();
