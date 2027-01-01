@@ -25,8 +25,10 @@
       if (s) Object.keys(s).forEach(function (k) { delete s[k]; });
       ns.app.session = undefined;
     }
-    function lockNow(st) { clearTimeout(ns.app.lockTimer); forgetSession(); st.lock(); state = null; showUnlock(); }   // also for a store that First run opened
+    var locked = new WeakSet();   // the stores a lock has closed: a tap after it arms no timer for them
+    function lockNow(st) { clearTimeout(ns.app.lockTimer); locked.add(st); forgetSession(); st.lock(); state = null; showUnlock(); }   // also for a store that First run opened
     function lockLater(st) {
+      if (locked.has(st)) return;
       clearTimeout(ns.app.lockTimer);
       function arm(mins) {
         var ms = Math.max(0.01, Number(mins) || 15) * 60000;
