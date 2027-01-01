@@ -356,3 +356,16 @@ test('params.onProgress reaches the load of a model that is not loaded', async (
   await run(t, { prompt: 'hi', thread: 't1', model: GEMMA, onProgress: (p) => seen.push(p) }, ctx);
   assert.ok(seen.length >= 1 && seen[0].status === 'loading', JSON.stringify(seen));
 });
+
+// CISO F2: the text of a stream error event is the device's text. It is stored, so it gets the same cut as an answer.
+test('the text of a stream error event is stored without a page key and without control or bidi characters', async () => {
+  const evil = 'crashed ' + KEY + ' a\u202eb\u001bc';
+  const { t, ctx, threads } = setup({ chat: [piece('Hel'), 'event: error\ndata: ' + JSON.stringify({ error: { message: evil } }) + '\n\n'] }, { environ: { KITCHEN_KEY: KEY } });
+  await assert.rejects(async () => { for await (const ev of t.tools.chat.run({ prompt: 'hi', thread: 't1' }, ctx)) void ev; }, (e) => e.code === 'stream');
+  const rec = threads.map.get('t1').records[1];
+  assert.equal(rec.kind, 'error');
+  assert.ok(!rec.text.includes(KEY), rec.text);
+  assert.ok(!/[\u202e\u001b]/.test(rec.text), JSON.stringify(rec.text));
+  assert.match(rec.text, /crashed/);
+  assert.ok(!JSON.stringify(threads.puts).includes(KEY), 'the key is in no put');
+});
