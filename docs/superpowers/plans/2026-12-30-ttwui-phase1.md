@@ -129,6 +129,9 @@ Each item is a lead default or a measured fact. The owner may veto the defaults.
 - **`session.ctxFor`** now also returns `settings`, `roles` and `environ` (the key of each saved device under its name). Before, the scrub rule of Task 14 saw no key in the page.
 - **`ensureLoaded`** gives `ctx.confirm` a second argument, `{model, device, unload}`, for the Confirm a load sheet. A start that the device answers with an error status is `load-failed` (message 8).
 - **Best available with no usable device.** The rule gives `device: null`. The chat view then sends to a locked device first, or else the first saved one, so the person sees that device's own message (10 has the unlock button) and not a blank view.
+- **Fix round of PR 14 (2026-12-31).** Each unlock test now tells one device's key from another's (`device_key(id)`). Every request has `redirect: 'error'`. `environ` names stay unique (`MY_DEV_KEY`, `MY_DEV_2_KEY`). A failure text is cleaned and scrubbed before it is stored. A model id loses control and bidi characters where the listing is built. Run again, Continue and the retry after Unlock go to the device of the message. `unlockDevice(session, ctx)` and `handlers(session, ctx, ...)` no longer take an id beside the context.
+- **Follow-up, not done (CISO F3).** After a lock, text of not-recorded exchanges and keys stay in page memory until a reload.
+- **Open for the owner (review F-4).** `answerText` keeps U+200E, U+200F, U+061C, U+2028, U+2029, U+FEFF and U+200B. The PR 11 ruling names only U+202A to U+202E and U+2066 to U+2069, so the rule is unchanged.
 - **Tests the plan lists that cannot run as written:** (1) mixed content with the stub: browsers treat loopback as secure, so an https page may call an http stub; the classifier is tested in Node with a non-loopback address. (2) "the second send waits": the composer is the Stop button while a request runs, so a second send cannot start; the queue is tested in Node (`one-at-a-time`).
 
 ---
