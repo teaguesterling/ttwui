@@ -361,3 +361,29 @@ def test_an_https_device_on_a_saved_http_devices_host_and_port_is_a_separate_dev
       await ttwui.backends.device.deviceJson(ctx, 'v1', '/models', {timeoutMs: 3000}); } catch (e) { } }""", https_id)
     assert session.stub.last_auth is None, "the stub saw an Authorization on a call meant for the https origin"
     assert len(session.stub.requests) == before
+
+
+def test_the_store_itself_refuses_a_change_of_address_with_the_page_check_bypassed(session, more_stubs):
+    """Reviewer D1 (PR 13). The page check (`reachable`) and the store check (`store.backends.change`) are one rule in two
+    places. This calls the store from the page context, so a relaxed node test cannot hide a relaxed store check."""
+    (b,) = more_stubs(1)
+    session.goto()
+    session.first_run()
+    add_saved_devices(session, {"garage": b})
+    p = session.page
+    a_id = [i for i in p.evaluate("ttwui.app.session.state.backends.list().then(l => l.map(d => d.id))") if i != "garage"][0]
+    code = p.evaluate("""async ([id, addr]) => {
+      const st = ttwui.app.session.state;
+      try { await st.backends.change({id, name: id, kind: 'device', scheme: 'http', address: addr, key: 'test-key-kitchen-2222'}); return 'accepted'; }
+      catch (e) { return e.code; }
+    }""", [a_id, b.addr])                                    # another saved device's address
+    assert code == "origin-not-allowed", code
+    new_addr = p.evaluate("""async (id) => {
+      const st = ttwui.app.session.state;
+      try { await st.backends.change({id, name: id, kind: 'device', scheme: 'https', address: (await st.backends.get(id)).address, key: 'test-key-kitchen-2222'}); return 'accepted'; }
+      catch (e) { return e.code; }
+    }""", a_id)                                              # the same address under another scheme is another origin
+    assert new_addr == "origin-not-allowed", new_addr
+    kept = p.evaluate("ttwui.app.session.state.backends.get(%r).then(d => [d.scheme, d.address, d.key])" % a_id)
+    assert kept == ["http", session.stub.addr, FAKE_KEY], "the device was changed"
+    assert b.requests == [] and b.last_auth is None
