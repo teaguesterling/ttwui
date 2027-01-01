@@ -154,6 +154,7 @@
       var form = el('div', { class: 'note dev-form', css: { flexBasis: '100%', flexDirection: 'column', gap: '8px' } }, [
         el('label', { class: 'lbl', for: 'dc-address', text: 'Device address' }), addr,
         el('label', { class: 'lbl', for: 'dc-key', text: 'Device key' }), key,
+        el('p', { id: 'dc-note', class: 'small mute', text: 'A new address needs Remove, then Add a device. A key can change here.' }),
         el('div', { class: 'row' }, [test, save, cancel]), result,
       ]);
       row.appendChild(form);

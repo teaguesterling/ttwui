@@ -88,6 +88,7 @@ def test_a_device_key_is_never_shown_back_in_settings(session):
     p.click(".dev-change")
     p.wait_for_selector("#dc-key")
     assert p.input_value("#dc-key") == ""
+    assert "A new address needs Remove, then Add a device." in p.inner_text("#dc-note")
     shown = whole_page_text(p) + p.inner_text("body")
     values = p.evaluate("Array.from(document.querySelectorAll('input, textarea, select')).map(e => e.value + ' ' + (e.placeholder || '')).join('\\n')")
     for piece in (FAKE_KEY, "kitchen-0000", "test-key-k"):

@@ -93,6 +93,7 @@ This section changes Tasks 15, 15b, 20 and 21 and adds small carries from the re
   4. Random values come only from `crypto.getRandomValues`. No `Math.random` in `web/`.
 - *Block list* (owner decision, security review): a fixed public list of the 1000 most common passwords. Its source and licence are in a NOTICE file. It is downloaded once, at build time only. The page compares after NFKC, trim and casefold, the same text as the length check. A refusal never echoes the typed text in the DOM, an attribute, a log line or a URL. The page text calls the list a screen, not a guarantee.
 - *Carries from PR 4* (lead default): the spy asserts the identity of `ttwui.data.manifest`; one strong fetch test; utote lines are cited "at 05d3a96".
+- *Device address in Settings* (lead default, the owner may veto; replaces "change updates its address" in Task 22): a saved device keeps its address. Change may set a new key or name; a new address needs Remove, then Add. Reason: the policy can only tighten, so a new origin needs the open add-device load, and a device key must never be sent to another saved device's origin. `store.change` and the Settings form both refuse another address.
 - *Checkpoint* (design rule for a public repository): the copies, the wrapper output and `PINNED.md` are committed locally. Nothing is pushed until the security review has screened the copied files and the 0.14 to 0.15.1 changes of `unlock.js` and `adapter.js`.
 
 **2. The device-key header (amends Tasks 15 and 15b; owner decision and security review).**
