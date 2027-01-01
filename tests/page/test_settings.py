@@ -36,6 +36,12 @@ def _connect_src(page):
     return set(metas[-1].split()[1:]) if metas else None
 
 
+def _expected_connect_src(page, origins):
+    """'self', the ttwui-serve base (when the configuration has one) and the saved origins: nothing else."""
+    base = page.evaluate("ttwui.config.transport.base")
+    return {"'self'"} | ({base} if base else set()) | set(origins)
+
+
 def _origin_blocked(session, origin):
     before = len(session.violations_seen())
     session.page.evaluate("fetch(%r, {mode: 'no-cors'}).catch(() => 0)" % (origin + "/v1/models"))
@@ -169,7 +175,7 @@ def test_remove_asks_for_a_confirm_removes_the_device_only_and_tightens_the_poli
     assert p.evaluate("ttwui.app.session.state.origins()") == [session.device_url]
     assert _origin_blocked(session, "http://" + b.addr), "the removed origin is still allowed by the policy"
     assert not _origin_blocked(session, session.device_url), "the remaining device was blocked too"
-    assert _connect_src(p) >= {"'self'", session.device_url}
+    assert _connect_src(p) == _expected_connect_src(p, [session.device_url]), _connect_src(p)
 
 
 def test_add_a_device_runs_the_connection_test_and_saves_it(session, more_stubs):
@@ -191,7 +197,7 @@ def test_add_a_device_runs_the_connection_test_and_saves_it(session, more_stubs)
     session.page.click("#un-go")
     session.page.wait_for_selector("#thread", timeout=30000)
     # the policy lists both origins, from meta/origins, and nothing else
-    assert _connect_src(session.page) >= {"'self'", session.device_url, "http://" + b.addr}
+    assert _connect_src(session.page) == _expected_connect_src(session.page, [session.device_url, "http://" + b.addr]), _connect_src(session.page)
     _settings(session)
     assert session.page.locator("#set-devices [data-device]").count() == 2
 
@@ -222,6 +228,7 @@ def test_change_updates_the_key_and_the_address_and_tightens_from_meta_origins(s
     assert p.evaluate("ttwui.app.session.state.origins()") == ["http://" + b.addr]
     assert _origin_blocked(session, session.device_url), "the old origin is still allowed by the policy"
     assert not _origin_blocked(session, "http://" + b.addr)
+    assert _connect_src(p) == _expected_connect_src(p, ["http://" + b.addr]), _connect_src(p)
 
 
 def test_change_to_an_address_this_window_may_not_call_is_refused_before_any_request(session, more_stubs):
