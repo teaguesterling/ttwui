@@ -223,18 +223,21 @@
   // The handlers for the buttons of a message shown for the device `id`. hooks: {retry, continue(tokens), limit, reload(model)}
   // come from the view (it knows the thread). The unlock button sends the key, then asks again; when the unlock call itself
   // fails, the message for that failure replaces this one, so the click never ends in a blank view.
+  // ctx is a tool context, or a function that returns one (a promise): the function form keeps no key in the closures of the buttons.
   function handlers(session, ctx, hooks, note) {
     hooks = hooks || {};
+    var ctxNow = typeof ctx === 'function' ? ctx : function () { return Promise.resolve(ctx); };
     var on = {};
     ['retry', 'limit', 'reload', 'erase'].forEach(function (k) { if (hooks[k]) on[k] = function () { return hooks[k](); }; });
     if (hooks.continue) on.continue = function () { return hooks.continue(); };
     if (hooks.retry) {
       on.unlock = async function () {
-        try { await unlockDevice(session, ctx); }
+        var c = null;
+        try { c = await ctxNow(); await unlockDevice(session, c); }
         catch (e) {
           var host = note() && note().parentNode;
           if (note() && note().parentNode) note().parentNode.removeChild(note());
-          if (host) await show(host, e, ctx, { route: 'account' });
+          if (host) await show(host, e, c || {}, { route: 'account' });
           return;
         }
         if (note() && note().parentNode) note().parentNode.removeChild(note());

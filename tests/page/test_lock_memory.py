@@ -295,6 +295,11 @@ def test_the_heap_after_a_visit_to_every_area_the_devices_menu_and_the_options_s
         time.sleep(0.5)
     p.click("#top-devices")
     p.wait_for_selector("#devices-sheet", timeout=20000)
+    p.click("#top-devices")                                    # closes it
+    session.stub.locked = True                                 # and the device-locked message (10) on screen at the lock
+    p.fill("#chat-input", TYPED)
+    p.click("#chat-send")
+    p.wait_for_selector("#err-unlock", timeout=30000)
     p.evaluate("() => ttwui.app.session.lockNow()")
     p.wait_for_selector("#un-pass", timeout=20000)
     time.sleep(1.0)
@@ -387,3 +392,24 @@ def test_a_lock_runs_the_disposers_of_many_chat_views_without_a_call_depth_that_
     assert len(depths) >= 300, "the lock reached %d views of 300" % len(depths)
     assert max(depths) < 100, "the call depth of a disposer grows with the number of views: %d" % max(depths)
     assert p.evaluate("window.__store.backends.list().then(() => 'open', (e) => e.code)") == "locked"
+
+
+def _device_locked_message_on_screen(session):
+    session.goto()
+    session.first_run()
+    p = session.page
+    session.stub.locked = True                                 # the model routes answer 502 until an unlock call: message 10
+    p.fill("#chat-input", TYPED)
+    p.click("#chat-send")
+    p.wait_for_selector("#err-unlock", timeout=30000)
+
+
+def test_the_heap_after_a_lock_with_the_device_locked_message_on_screen_holds_no_copy_of_the_key(chromium_session):
+    """Review R1: the Unlock button of message 10 held a tool context (every device key) in its handler. Not vacuous: the plant in the commit message fails it."""
+    session = chromium_session
+    _device_locked_message_on_screen(session)
+    p = session.page
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    time.sleep(1.0)
+    assert FAKE_KEY not in _heap_text(session), "a copy of the device key is in the heap after a lock with message 10 on screen"

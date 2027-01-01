@@ -116,9 +116,10 @@
       var c = E.classify({ code: code }, ev);
       if (!c) return;
       var note = null;
-      var dctx = null;
-      try { dctx = await session.ctxFor(rec.device); } catch (e) { /* the device is gone from the store: no unlock */ }
-      var on = dctx ? E.handlers(session, dctx, {
+      var known = true;
+      try { await session.ctxFor(rec.device); } catch (e) { known = false; /* the device is gone from the store: no unlock */ }
+      // The context is made again when a button needs it: the buttons hold no context, and a context holds every device key.
+      var on = known ? E.handlers(session, function () { return session.ctxFor(rec.device); }, {
         retry: function () { return rerun({}, rec.device); },
         continue: function () { return rerun({ max_tokens: ev.next }, rec.device); },
         limit: function () { return openOptions(); },
