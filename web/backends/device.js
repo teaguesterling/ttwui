@@ -33,7 +33,13 @@
       throw fail('unreachable', who + ' could not be reached');
     }
     if (res.status === 401) throw fail('key-rejected', who + ' rejected the key', 401);
-    if (res.status === 502) throw fail('device-locked', who + ' is locked or not answering (502)', 502);
+    if (res.status === 502) {
+      // ttwui-serve answers 502 with {"error":"upstream_unreachable"} when it cannot reach the device: that is not a locked device.
+      var why = null;
+      try { why = await res.clone().json(); } catch (e) { /* a device's 502 may have no JSON body */ }
+      if (why && why.error === 'upstream_unreachable') throw fail('unreachable', who + ' could not be reached');
+      throw fail('device-locked', who + ' is locked or not answering (502)', 502);
+    }
     if (res.status === 429) throw fail('queue-full', who + ' is busy (429)', 429);
     if (!res.ok) throw fail('device-error', who + ' answered with status ' + res.status, res.status);
     if (opts.raw) return res;

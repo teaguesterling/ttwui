@@ -1,0 +1,265 @@
+"""Task 22: Settings. Keys, themes, the passphrase change and the device list."""
+import time
+
+from tests.page.conftest import FAKE_KEY, PASSPHRASE, add_saved_devices, dump_storage, whole_page_text
+from tests.page.test_csp import _policies
+
+NEW_PASS = "mulberry-newer-1"
+
+
+def _settings(session):
+    session.page.click("#top-settings")
+    session.page.wait_for_selector("#settings #set-theme", timeout=20000)
+    session.page.wait_for_selector("#set-devices [data-device]", timeout=20000)
+
+
+def _relock_and_unlock(session, passphrase):
+    session.page.reload()
+    session.page.wait_for_selector("#un-pass")
+    session.page.fill("#un-pass", passphrase)
+    session.page.click("#un-go")
+
+
+def _wait(session, expr, want, timeout=15.0):
+    end = time.monotonic() + timeout
+    got = None
+    while time.monotonic() < end:
+        got = session.page.evaluate(expr)
+        if got == want:
+            return
+        time.sleep(0.05)
+    raise AssertionError("%s gave %r, wanted %r" % (expr, got, want))
+
+
+def _connect_src(page):
+    metas = [m for m in _policies(page) if m.startswith("connect-src")]
+    return set(metas[-1].split()[1:]) if metas else None
+
+
+def _origin_blocked(session, origin):
+    before = len(session.violations_seen())
+    session.page.evaluate("fetch(%r, {mode: 'no-cors'}).catch(() => 0)" % (origin + "/v1/models"))
+    time.sleep(1)
+    return bool([v for v in session.violations_seen()[before:] if v["d"].startswith("connect-src")])
+
+
+def test_theme_mode_and_lock_time_survive_a_reload(session):
+    session.goto()
+    session.first_run()
+    _settings(session)
+    session.page.select_option("#set-theme", "solarized")
+    session.page.click("#set-look-dark")
+    session.page.select_option("#set-lock", "30")
+    _wait(session, "ttwui.app.session.state.settings.get('lockMinutes')", 30)
+    _wait(session, "ttwui.app.session.state.settings.get('theme')", "solarized")
+    _wait(session, "ttwui.app.session.state.settings.get('mode')", "dark")
+    assert session.page.get_attribute("#app", "data-theme") == "solarized"
+    assert session.page.get_attribute("#app", "data-mode") == "dark"
+    _relock_and_unlock(session, PASSPHRASE)
+    session.page.wait_for_selector("#thread", timeout=30000)
+    assert session.page.get_attribute("#app", "data-theme") == "solarized"
+    assert session.page.get_attribute("#app", "data-mode") == "dark"
+    _settings(session)
+    assert session.page.input_value("#set-lock") == "30"
+    assert session.page.get_attribute("#set-look-dark", "aria-pressed") == "true"
+
+
+def test_a_device_key_is_never_shown_back_in_settings(session):
+    session.goto()
+    session.first_run()
+    _settings(session)
+    p = session.page
+    assert "Key set" in p.inner_text("#set-devices")
+    p.click(".dev-change")
+    p.wait_for_selector("#dc-key")
+    assert p.input_value("#dc-key") == ""
+    shown = whole_page_text(p) + p.inner_text("body")
+    values = p.evaluate("Array.from(document.querySelectorAll('input, textarea, select')).map(e => e.value + ' ' + (e.placeholder || '')).join('\\n')")
+    for piece in (FAKE_KEY, "kitchen-0000", "test-key-k"):
+        assert piece not in shown and piece not in values, piece
+    # the address is a plain field and may show; the key never does
+    assert p.input_value("#dc-address") == session.device_url
+
+
+def test_change_passphrase_re_seals_and_the_old_one_no_longer_unlocks(session):
+    session.goto()
+    session.first_run()
+    _settings(session)
+    p = session.page
+    p.click("#set-pass-open")
+    p.fill("#cp-old", PASSPHRASE)
+    p.fill("#cp-new", NEW_PASS)
+    p.fill("#cp-confirm", NEW_PASS)
+    p.click("#cp-go")
+    session_text = None
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
+        session_text = p.inner_text("#cp-result")
+        if session_text:
+            break
+        time.sleep(0.1)
+    assert "is changed" in session_text, session_text
+    assert [p.input_value(i) for i in ("#cp-old", "#cp-new", "#cp-confirm")] == ["", "", ""]
+    for text in (PASSPHRASE, NEW_PASS):
+        assert text not in whole_page_text(p) and text not in dump_storage(p)
+    _relock_and_unlock(session, PASSPHRASE)                 # the old one
+    p.wait_for_selector("#un-error:not([hidden])", timeout=30000)
+    assert p.locator("#thread").count() == 0
+    p.fill("#un-pass", NEW_PASS)                            # the new one
+    p.click("#un-go")
+    p.wait_for_selector("#thread", timeout=30000)
+
+
+def test_a_refused_new_passphrase_changes_nothing_and_the_message_does_not_contain_it(session):
+    session.goto()
+    session.first_run()
+    _settings(session)
+    p = session.page
+    p.click("#set-pass-open")
+    note = p.inner_text("#cp-note").lower()
+    for phrase in ("lose this passphrase", "threads are lost", "no lockout", "no recovery", "screen, not a guarantee"):
+        assert phrase in note, phrase
+    for typed, want in (("abc1234", "at least 8"), ("trustno1", "common"), (NEW_PASS, "not the same")):
+        p.fill("#cp-old", PASSPHRASE)
+        p.fill("#cp-new", typed)
+        p.fill("#cp-confirm", typed if typed != NEW_PASS else "mulberry-newer-2")
+        p.click("#cp-go")
+        end = time.monotonic() + 30
+        text = ""
+        while time.monotonic() < end and not text:
+            text = p.inner_text("#cp-result")
+            time.sleep(0.1)
+        assert want in text, (typed, text)
+        assert typed not in whole_page_text(p) and typed not in text
+        assert [p.input_value(i) for i in ("#cp-old", "#cp-new", "#cp-confirm")] == ["", "", ""]
+        p.evaluate("document.getElementById('cp-result').textContent = ''")
+    p.fill("#cp-old", "not-the-old-one-1")
+    p.fill("#cp-new", NEW_PASS)
+    p.fill("#cp-confirm", NEW_PASS)
+    p.click("#cp-go")
+    end = time.monotonic() + 30
+    text = ""
+    while time.monotonic() < end and not text:
+        text = p.inner_text("#cp-result")
+        time.sleep(0.1)
+    assert "current passphrase is wrong" in text and "not-the-old-one-1" not in whole_page_text(p)
+    _relock_and_unlock(session, PASSPHRASE)                 # nothing changed: the old one still opens
+    p.wait_for_selector("#thread", timeout=30000)
+
+
+def test_remove_asks_for_a_confirm_removes_the_device_only_and_tightens_the_policy(session, more_stubs):
+    (b,) = more_stubs(1)
+    session.goto()
+    session.first_run()
+    add_saved_devices(session, {"garage": b})
+    session.page.evaluate("ttwui.app.session.state.threads.put('t1', {name: 'keep me', device: 'garage', options: null, records: []})")
+    _settings(session)
+    p = session.page
+    assert not _origin_blocked(session, "http://" + b.addr), "positive control: the saved origin is allowed before the remove"
+    p.click('[data-device="garage"] .dev-remove')
+    assert "Your threads and settings stay" in p.inner_text("#dev-remove-confirm")
+    p.click("#dev-remove-no")
+    assert p.locator('[data-device="garage"]').count() == 1
+    p.click('[data-device="garage"] .dev-remove')
+    p.click("#dev-remove-yes")
+    p.wait_for_selector('[data-device="garage"]', state="detached", timeout=20000)
+    assert p.evaluate("ttwui.app.session.state.threads.get('t1').then(t => t && t.name)") == "keep me"
+    ids = p.evaluate("ttwui.app.session.state.backends.list().then(l => l.map(d => d.id))")
+    assert "garage" not in ids and len(ids) == 1
+    assert p.evaluate("ttwui.app.session.state.origins()") == [session.device_url]
+    assert _origin_blocked(session, "http://" + b.addr), "the removed origin is still allowed by the policy"
+    assert not _origin_blocked(session, session.device_url), "the remaining device was blocked too"
+    assert _connect_src(p) >= {"'self'", session.device_url}
+
+
+def test_add_a_device_runs_the_connection_test_and_saves_it(session, more_stubs):
+    (b,) = more_stubs(1)
+    session.goto()
+    session.first_run()
+    _settings(session)
+    session.page.click("#set-add-device")
+    session.page.wait_for_selector("#fr-address", timeout=30000)
+    assert session.page.url.endswith("#add-device")
+    session.page.fill("#fr-address", "http://" + b.addr)
+    session.page.fill("#fr-key", FAKE_KEY)
+    session.page.fill("#fr-pass", PASSPHRASE)
+    before = len(b.requests)
+    session.page.click("#fr-save")
+    session.page.wait_for_selector("#un-pass", timeout=30000)       # saved; the form reloads to a normal load
+    assert len(b.requests) > before, "the connection test was not run"
+    session.page.fill("#un-pass", PASSPHRASE)
+    session.page.click("#un-go")
+    session.page.wait_for_selector("#thread", timeout=30000)
+    # the policy lists both origins, from meta/origins, and nothing else
+    assert _connect_src(session.page) >= {"'self'", session.device_url, "http://" + b.addr}
+    _settings(session)
+    assert session.page.locator("#set-devices [data-device]").count() == 2
+
+
+def test_change_updates_the_key_and_the_address_and_tightens_from_meta_origins(session, more_stubs):
+    (b,) = more_stubs(1)
+    session.stub.key = "test-key-kitchen-1111"
+    session.goto()
+    session.first_run(key="test-key-kitchen-1111")
+    add_saved_devices(session, {"garage": b})
+    _settings(session)
+    p = session.page
+    a_id = [i for i in p.evaluate("ttwui.app.session.state.backends.list().then(l => l.map(d => d.id))") if i != "garage"][0]
+    # a new key on the same address
+    session.stub.key = "test-key-kitchen-2222"
+    p.click('[data-device="%s"] .dev-change' % a_id)
+    p.fill("#dc-key", "test-key-kitchen-2222")
+    p.click("#dc-save")
+    p.wait_for_selector("#dc-key", state="detached", timeout=20000)
+    assert p.evaluate("ttwui.app.session.state.backends.get(%r).then(d => d.key)" % a_id) == "test-key-kitchen-2222"
+    assert p.evaluate("ttwui.app.session.state.origins()") and set(p.evaluate("ttwui.app.session.state.origins()")) == {session.device_url, "http://" + b.addr}
+    # the first device moves to where the second one is: the origin nobody uses leaves the policy at once
+    b.key = "test-key-kitchen-2222"                     # the second stub must accept the key that the first device holds now
+    p.click('[data-device="%s"] .dev-change' % a_id)
+    p.fill("#dc-address", "http://" + b.addr)
+    p.click("#dc-save")
+    p.wait_for_selector("#dc-address", state="detached", timeout=20000)
+    assert p.evaluate("ttwui.app.session.state.origins()") == ["http://" + b.addr]
+    assert _origin_blocked(session, session.device_url), "the old origin is still allowed by the policy"
+    assert not _origin_blocked(session, "http://" + b.addr)
+
+
+def test_change_to_an_address_this_window_may_not_call_is_refused_before_any_request(session, more_stubs):
+    (c,) = more_stubs(1)
+    session.goto()
+    session.first_run()
+    _settings(session)
+    p = session.page
+    p.click(".dev-change")
+    p.fill("#dc-address", "http://" + c.addr)
+    p.click("#dc-test")
+    end = time.monotonic() + 20
+    text = ""
+    while time.monotonic() < end and not text:
+        text = p.inner_text("#dc-result")
+        time.sleep(0.1)
+    assert "may not call that address" in text, text
+    p.click("#dc-save")
+    time.sleep(1)
+    assert c.requests == [], "the unsaved device was called"
+    assert p.evaluate("ttwui.app.session.state.origins()") == [session.device_url]
+
+
+def test_lock_now_locks_the_store_and_the_unlock_screen_shows(session):
+    session.goto()
+    session.first_run()
+    _settings(session)
+    session.page.click("#set-lock-now")
+    session.page.wait_for_selector("#un-pass", timeout=20000)
+    assert session.page.locator("#thread").count() == 0 and session.page.locator("#settings").count() == 0
+    code = session.page.evaluate("ttwui.app.session.state.backends.list().then(() => 'opened', e => e.code)")
+    assert code == "locked"
+
+
+def test_settings_says_no_static_mode_or_server_mode(session):
+    session.goto()
+    session.first_run()
+    _settings(session)
+    text = session.page.inner_text("body").lower()
+    assert "static mode" not in text and "server mode" not in text
+    assert "connection" not in text and "restore" not in text      # left out in version one

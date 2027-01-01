@@ -34,12 +34,45 @@
       var m = await st.settings.get('mode');
       ns.ui.theme.apply(root, loc.search, { theme: s, mode: m });
       lockLater(st);
+      // What the views share after unlock: the open state, one transport that reads each device from the store, the device
+      // the person chose in the Devices menu, and the calls that move the lock time and the policy.
+      var session = ns.app.session = {
+        state: st,
+        choice: 'best',
+        transport: ns.backends.transport.makeTransport({ getBackend: function (id) { return st.backends.get(id); } }),
+        // The tool context for one saved device (what Task 25 hands to chat.run).
+        ctxFor: async function (id) {
+          var b = await st.backends.get(id);
+          if (!b) throw Object.assign(new Error('no such device'), { code: 'unknown-backend' });
+          return { backend: { id: b.id }, transport: session.transport, threads: st.threads };
+        },
+        // Add, change and remove each tighten again, from meta/origins only: a removed origin is blocked at once.
+        retighten: async function () { ns.csp.tighten((await st.origins()) || []); },
+        lockNow: function () { lockNow(st); },
+      };
+      var AREAS = ['chat', 'tools', 'status', 'manage', 'settings'];
       function areaFromHash() {
         var a = String(loc.hash || '').slice(1);
-        return ['chat', 'tools', 'status', 'manage'].indexOf(a) >= 0 ? a : 'chat';
+        return AREAS.indexOf(a) >= 0 ? a : 'chat';
       }
-      ns.ui.shell.render(root, { area: areaFromHash() });
-      globalThis.addEventListener('hashchange', function () { if (state === st) ns.ui.shell.render(root, { area: areaFromHash() }); });
+      function paint() {
+        var area = areaFromHash();
+        var main = ns.ui.shell.render(root, { area: area, onDevices: function () { toggleDevices(main); } });
+        if (area === 'settings') {
+          ns.ui.settings.render(main, { session: session, root: root, rearm: function () { lockLater(st); }, lockNow: session.lockNow, retighten: session.retighten })
+            .catch(function () { main.appendChild(ns.ui.shell.el('p', { id: 'settings-error', class: 'bad', text: 'Settings could not be shown.' })); });
+        }
+      }
+      function toggleDevices(main) {
+        var open = main.querySelector('#devices-sheet');
+        if (open) { open.remove(); return; }
+        var host = ns.ui.shell.el('section', { id: 'devices-sheet', 'aria-label': 'Devices' });
+        main.insertBefore(host, main.firstChild);
+        ns.ui.devicesMenu.render(host, { session: session, onClose: function () { host.remove(); } })
+          .catch(function () { host.appendChild(ns.ui.shell.el('p', { class: 'bad', text: 'The devices could not be listed.' })); });
+      }
+      paint();
+      globalThis.addEventListener('hashchange', function () { if (state === st) paint(); });
       root.addEventListener('pointerdown', function () { lockLater(st); });
     }
     function showUnlock() {
@@ -85,8 +118,12 @@
       ns.ui.firstRun.render(root, {
         mode: 'add-device', onOpened: lockLater,
         openState: function (p) { return store.openState({ provider: provider, password: p }); },
-        onDone: function () {
-          ns.csp.tighten([]);                              // the form closes: tight policy, then a normal load
+        onDone: async function (st3) {
+          // the form closes: tighten from meta/origins only, lock the store, then a normal load
+          var list = [];
+          try { list = (await st3.origins()) || []; } catch (e) { /* tighten to nothing */ }
+          st3.lock();
+          ns.csp.tighten(list);
           loc.hash = '';
           loc.reload();
         },
@@ -96,6 +133,6 @@
     showUnlock();
   }
 
-  ns.app = { boot: boot, provider: undefined, lockTimer: undefined };
+  ns.app = { boot: boot, provider: undefined, lockTimer: undefined, session: undefined };
   if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', function () { boot(); });
 })();

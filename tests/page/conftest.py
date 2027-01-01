@@ -139,6 +139,52 @@ def session(combo, browsers, stub):
     s.close()
 
 
+@pytest.fixture
+def more_stubs():
+    """A factory: more_stubs(n) -> n more stub devices (each with .addr), stopped after the test."""
+    from tests.stub_device import StubDevice
+    made = []
+
+    def make(n=1, **kw):
+        out = []
+        for _ in range(n):
+            s = StubDevice(**kw)
+            s.addr = s.start()
+            made.append(s)
+            out.append(s)
+        return out
+
+    yield make
+    for s in made:
+        s.stop()
+
+
+def add_saved_devices(session, devices):
+    """Save more devices (id -> stub) in the open store, then reload and unlock, so the tight policy lists their origins.
+    The policy can only tighten, so a device saved after the unlock could not be called until the next load."""
+    for dev_id, stub in devices.items():
+        session.page.evaluate(
+            "async ([id, addr, key]) => { await ttwui.app.session.state.backends.put({id, name: id, kind: 'device', scheme: 'http', address: addr, key}); }",
+            [dev_id, stub.addr, FAKE_KEY])
+    session.page.reload()
+    session.page.wait_for_selector("#un-pass")
+    session.page.fill("#un-pass", PASSPHRASE)
+    session.page.click("#un-go")
+    session.page.wait_for_selector("#thread", timeout=30000)
+
+
+def chat_to(session, device_id, model="Qwen/Qwen3.6-35B-A3B-Turbo"):
+    """One real chat.run to a saved device through the page's own transport. Returns the kinds of the records it made."""
+    return session.page.evaluate(
+        """async ([id, model]) => {
+          const ctx = await ttwui.app.session.ctxFor(id);
+          const kinds = [];
+          try { for await (const ev of ttwui.tools.chat.run({prompt: 'hi', model, record: false}, ctx)) if (ev.type === 'record') kinds.push(ev.record.kind + ':' + (ev.record.code || '')); }
+          catch (e) { kinds.push('threw:' + e.code); }
+          return kinds;
+        }""", [device_id, model])
+
+
 def dump_storage(page):
     """Every value in localStorage, sessionStorage and the IndexedDB of the page, as one text."""
     return page.evaluate("""async () => {

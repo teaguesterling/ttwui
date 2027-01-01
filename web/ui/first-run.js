@@ -3,6 +3,13 @@
   var ns = (globalThis.ttwui = globalThis.ttwui || {});
   var g = (ns.ui = ns.ui || {});
 
+  // The text that stands next to a new passphrase: here, and next to a passphrase change in Settings.
+  var NEW_PASSPHRASE_NOTE = 'It locks your keys and threads in this browser. You type it when you come back. ' +
+    'If you lose this passphrase, your saved threads are lost. There is no lockout and no recovery. ' +
+    'This is not two-factor protection: someone who has a copy of this browser\'s storage can try to guess the passphrase, ' +
+    'so choose a long one. The passphrase needs at least 8 characters, and a list of common passwords is refused. ' +
+    'That list is a screen, not a guarantee.';
+
   // The words for each way a connection test can end (UI design, First run: show the result in words; Errors).
   var RESULT = {
     ok: 'Connected. The device answered and accepted the key.',
@@ -27,7 +34,8 @@
     return { scheme: scheme, address: ns.backends.address.checkAddress(t.replace(/\/+$/, '')) };
   }
   function backendId(address) {
-    return (address.replace(/:\d+$/, '').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)) || 'device';
+    // The port stays in the id: two devices on one host (different ports) must not replace each other.
+    return (address.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)) || 'device';
   }
 
   // A test with a backend that is not saved: the transport reads it from this closure, and the key goes only to that address.
@@ -54,11 +62,7 @@
 
     var passText = adding
       ? 'Type the passphrase that opens the keys in this browser.'
-      : 'It locks your keys and threads in this browser. You type it when you come back. ' +
-        'If you lose this passphrase, your saved threads are lost. There is no lockout and no recovery. ' +
-        'This is not two-factor protection: someone who has a copy of this browser\'s storage can try to guess the passphrase, ' +
-        'so choose a long one. The passphrase needs at least 8 characters, and a list of common passwords is refused. ' +
-        'That list is a screen, not a guarantee.';
+      : NEW_PASSPHRASE_NOTE;
     var passBlock = el('div', { id: 'fr-pass-block' }, [
       el('label', { class: 'lbl', for: 'fr-pass', text: adding ? 'Passphrase' : '3. Make a passphrase' }), pass,
       el('p', { id: 'fr-pass-note', class: 'small mute', text: passText, css: { marginTop: '4px' } }),
@@ -123,5 +127,5 @@
     return { addr: addr, key: key, pass: pass };
   }
 
-  g.firstRun = { render: render, testConnection: testConnection, parseAddress: parseAddress };
+  g.firstRun = { render: render, testConnection: testConnection, parseAddress: parseAddress, backendId: backendId, resultText: resultText, NEW_PASSPHRASE_NOTE: NEW_PASSPHRASE_NOTE };
 })();

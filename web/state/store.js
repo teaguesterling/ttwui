@@ -104,6 +104,12 @@
     function originOf(b) { return b.scheme + '://' + b.address; }
     async function readOrigins() { var r = await live().docs('meta').get(META_KEY); return r.exists ? r.data().origins.slice() : null; }
     async function writeOrigins(list) { await live().docs('meta').update(META_KEY, function () { return { origins: list }; }); }
+    async function dropOrigin(o) {
+      var left = (await back.list()).map(function (x) { return originOf(x.data); });
+      if (left.indexOf(o) >= 0) return;
+      var cur = await readOrigins();
+      if (cur) await writeOrigins(cur.filter(function (x) { return x !== o; }));
+    }
     var back = collection('backends', 'backends');
     var thr = collection('threads', 'threads');
     var rol = collection('roles', 'roles', true);
@@ -122,17 +128,20 @@
           var old = await back.get(id);
           if (!old) return;
           await back.remove(id);
-          var left = (await back.list()).map(function (x) { return originOf(x.data); });
-          if (left.indexOf(originOf(old)) < 0) {
-            var cur = await readOrigins();
-            if (cur) await writeOrigins(cur.filter(function (o) { return o !== originOf(old); }));
-          }
+          await dropOrigin(originOf(old));
         },
         async put(b) {
           var o = originOf(b);
           var cur = (await readOrigins()) || [];
           if (cur.indexOf(o) < 0) await writeOrigins(cur.concat([o]));
           await back.put(b.id, b);
+        },
+        // Change a saved device (a new key, or a new address). Same order as put: the new origin first, then the device.
+        // The old origin leaves meta/origins afterwards, unless another device still uses it.
+        async change(b) {
+          var old = await back.get(b.id);
+          await state.backends.put(b);
+          if (old && originOf(old) !== originOf(b)) await dropOrigin(originOf(old));
         },
         async list() { return (await back.list()).map(function (x) { return x.data; }); },
       },
@@ -155,6 +164,20 @@
           if (!has(DEFAULTS, name)) throw fail('bad-setting', 'No such setting.');
           await live().kv.set('setting/' + name, JSON.stringify(value));
         },
+      },
+      // Re-seals the account under a new passphrase (utote changePassword: it opens the store copy with the old passphrase and the
+      // Secret Key, then seals the same data under the new one). The new passphrase goes through the same checks as First run.
+      // No message holds either passphrase.
+      async changePassphrase(oldPassphrase, newPassphrase) {
+        var s = live();
+        checkPassphrase(newPassphrase);
+        var secretKey = await kvGet(s, 'secretKey');
+        try {
+          await utote().changePassword(s, { oldPassword: oldPassphrase, password: newPassphrase, secretKey: secretKey });
+        } catch (e) {
+          if (e && (e.code === 'wrong_secret' || e.code === 'bad_input')) throw fail('wrong-passphrase', 'That passphrase did not open the store.');
+          throw e;
+        }
       },
       hasKeys: function () { return state.hasBackends(); },
       lock() { open = false; store = null; },

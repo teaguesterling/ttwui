@@ -1,5 +1,6 @@
 """The policy of the page (plan Task 21, Security rules). Each test says which rule it holds."""
 import re
+import json
 import time
 
 import pytest
@@ -184,6 +185,9 @@ def test_rule_2_an_add_device_load_shows_only_the_form_and_reads_no_saved_key(se
         assert not p.url.endswith("#add-device")
         assert not any(e.startswith("backends.") for e in logged), logged
         assert any(e.startswith("tighten:") for e in logged), logged
+        # the form closes with a tighten from meta/origins only: the saved origin and the new one, nothing else
+        want = "tighten:" + json.dumps([session.device_url, "http://" + other.addr], separators=(",", ":"))
+        assert want in logged, logged
         assert len(stub.requests) == saved_requests, "the saved device was called with the add-device form"
         assert not any(r["had_auth"] for r in [x for x in other.requests if x["method"] != "OPTIONS"][:0]), "n/a"
         # after the close the policy is tight: a fetch to an unlisted host is blocked
