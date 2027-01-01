@@ -1,19 +1,46 @@
 # ttwui
 
-A web app for Tiiny devices. It gives, in a browser, the tools and settings of the `ttt` command line.
+A web page for Tiiny devices. It gives, in a browser, the chat path of the `ttt` command line: First run, Unlock, Chat thread, Confirm a load, Options, Devices, Settings and Errors.
 
-Status: proof of concept. The design is in `docs/superpowers/specs/2026-12-29-ttwui-design.md`. No code yet.
+Status: version one is built and under review. It is not released. The Status dashboard, Tools and Manage come later. Nothing here was run against a real device: the tests use a stub device. See "What was measured" below.
 
-- Static mode: open the page from disk or `http://localhost`. It calls a device's model routes directly.
-- Server mode: `ttwui-serve`, a small Python proxy, adds the system routes, https and phone use. It keeps no keys.
+## Open the page
+
+- **From disk.** Open `web/index.html` in a browser. There is no build step and no download: the page loads only its own files.
+- **From a static file server.** Serve the `web/` folder, for example `python3 -m http.server --directory web`, and open it on `http://localhost`.
+- **With `ttwui-serve`.** `python3 bin/ttwui-serve` serves the page and relays the requests of the page to a device. It listens on `127.0.0.1:8080` by default. Run `python3 bin/ttwui-serve --help` for the options.
+
+On the first visit the page asks for the address of a device, its key and a passphrase. The key is sealed under the passphrase in the storage of the browser. The page sends the key only to the address you saved. A forgotten passphrase loses the saved threads; there is no recovery.
 
 ## `ttwui-serve` notes
 
+- **`ttwui-serve` is for the loopback address only.** This is a stop-gap: the server still accepts a non-loopback listen address together with a certificate and a password file, and it has no list of allowed targets yet. Do not expose it to a network until it has one.
 - It answers only to `Host` names it knows (DNS-rebinding guard): `localhost`, `127.0.0.1` and `[::1]` on a loopback listen, the listen host, and each `--allow-host NAME` (repeatable). Any other `Host` gets 403.
 - **The target host is free.** The page names the device in `X-Ttwui-Target`, and the server connects to any host and port it can reach, then returns the answer. Anyone who holds the page password can use the server to reach anything the server's machine can reach. Give the password only to people you trust with that.
-- The log holds method, backend id, path (no query), status and byte count. No header, body or query is logged.
+- It keeps no key after a request. The log holds method, backend id, path (no query), status and byte count. No header, body or query is logged.
 - A request body over 1 MiB gets 413. A client that stalls for 60 s is dropped.
+- It sends no CORS header, so a page opened from disk cannot use it. `docs/superpowers/measurements/route-classes.md` shows what was measured, against the stub only.
 
-- State, including sealed device keys, lives in a utote store.
+## Run the tests
 
-License: MIT.
+You need Python 3.10 or later with `pytest` and `playwright` (Python), and Node 18 or later. The page tests need browser builds that match your Playwright version: `python3 -m playwright install chromium firefox`. Put them off a small system disk with `PLAYWRIGHT_BROWSERS_PATH=<folder>`.
+
+```
+node --test tests/js/
+python3 -m pytest tests/py -q
+python3 -m pytest tests/page -q
+```
+
+The page tests run in Chromium and in Firefox, each on three origins of the page: a `file:` URL, a plain static server and `ttwui-serve`. They take several minutes in one run. Read the summary line: a green run that skips or collects nothing is not a pass. Each test starts a new browser context, so no profile is left behind.
+
+## What was measured
+
+Against a stub device on `127.0.0.1`, in Chromium and Firefox. Not measured: a real device, the route classes of a real device, Safari, a host app and a Tiiny app as ways to reach a device.
+
+## Layout
+
+- `web/` is the page: classic scripts, no modules, no build step. `web/state/` holds the unedited copies of utote (Apache-2.0) and the wrapper that loads them.
+- `bin/ttwui-serve` is the relay. `tests/stub_device.py` is the stub device.
+- `docs/superpowers/` holds the design, the plan and the measurements. `docs/design/layouts/` holds the layouts as they came from the design.
+
+License: MIT. The copied utote files keep their own license (`web/state/LICENSE-utote`).

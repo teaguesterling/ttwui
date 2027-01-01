@@ -152,10 +152,10 @@ def test_the_classic_scripts_load_on_every_origin(session):
 def test_no_text_on_the_page_says_a_mode_name(session):
     session.goto()
     text = session.page.inner_text("body").lower()
-    assert "server mode" not in text and "static mode" not in text
+    assert not re.search(r"(static|server) mode", text)
     session.first_run()
     text = session.page.inner_text("body").lower()
-    assert "server mode" not in text and "static mode" not in text
+    assert not re.search(r"(static|server) mode", text)
 
 
 def test_a_phone_width_page_has_no_horizontal_overflow(session):

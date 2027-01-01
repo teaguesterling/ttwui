@@ -40,10 +40,11 @@
   }
 
   // A test with a backend that is not saved: the transport reads it from this closure, and the key goes only to that address.
-  async function testConnection(scheme, address, key) {
+  // signal: optional; a lock aborts a test that is still waiting (Settings).
+  async function testConnection(scheme, address, key, signal) {
     var tmp = { id: 'test', scheme: scheme, address: address, key: key };
     var transport = ns.backends.transport.makeTransport({ getBackend: function (id) { return id === 'test' ? tmp : undefined; } });
-    await ns.backends.device.deviceJson({ transport: transport, backend: { id: 'test' } }, 'v1', '/models', { timeoutMs: 15000 });
+    await ns.backends.device.deviceJson({ transport: transport, backend: { id: 'test' }, signal: signal }, 'v1', '/models', { timeoutMs: 15000 });
   }
 
   // ctx: {mode: 'first-run'|'add-device', state?: State, createState(pass), openState(pass), onDone(state), onCancel?}

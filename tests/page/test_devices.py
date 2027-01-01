@@ -1,4 +1,6 @@
 """Task 22: the Devices menu. Two or more stub devices are saved; each test says what the stubs saw."""
+import re
+
 from tests.page.conftest import add_saved_devices, chat_to
 
 TURBO = "Qwen/Qwen3.6-35B-A3B-Turbo"
@@ -73,7 +75,7 @@ def test_states_read_ready_loading_locked_and_not_reachable_from_the_stub(sessio
     # a device that cannot be reached cannot be chosen, and nothing in the list names a mode
     assert p.is_disabled('label[data-device="cellar"] input')
     body = p.inner_text("body").lower()
-    assert "static mode" not in body and "server mode" not in body
+    assert not re.search(r"(static|server) mode", body)
     # Best available is the first choice and the default
     assert p.is_checked('label[data-device="best"] input')
 

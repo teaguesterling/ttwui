@@ -37,6 +37,8 @@
 
   // host: the element the view draws into. ctx: {session}. The nodes are made before the first await, so #thread is there
   // at once; the stored threads fill it in afterwards.
+  var disposers = [];
+
   async function render(host, ctx) {
     var el = ns.ui.shell.el;
     var hide = ns.ui.shell.setHidden;
@@ -114,9 +116,10 @@
       var c = E.classify({ code: code }, ev);
       if (!c) return;
       var note = null;
-      var dctx = null;
-      try { dctx = await session.ctxFor(rec.device); } catch (e) { /* the device is gone from the store: no unlock */ }
-      var on = dctx ? E.handlers(session, dctx, {
+      var known = true;
+      try { await session.ctxFor(rec.device); } catch (e) { known = false; /* the device is gone from the store: no unlock */ }
+      // The context is made again when a button needs it: the buttons hold no context, and a context holds every device key.
+      var on = known ? E.handlers(session, function () { return session.ctxFor(rec.device); }, {
         retry: function () { return rerun({}, rec.device); },
         continue: function () { return rerun({ max_tokens: ev.next }, rec.device); },
         limit: function () { return openOptions(); },
@@ -209,6 +212,20 @@
     }
 
     g.chatView.refresh = function () { return updateSummary(); };   // the Devices menu calls this when it closes
+    // A lock calls this (app.js). It stops a request in flight and drops what the view holds: the thread as shown, the typed
+    // text, the answer as it streams, and the tool context of the request. The screen is removed by the Unlock view.
+    // The page draws a new chat view each time the person comes back to the chat. Each one adds its disposer to a list, and a
+    // lock runs them all in a loop (a chain of calls would be as deep as the number of views drawn).
+    disposers.push(function () {
+      dead = true;
+      sheet.dismiss();
+      if (live) { var l = live; live = null; try { ns.tools.chat.stop(l.ctx || {}); } catch (e) { /* stopping is best effort */ } l.ac.abort(); }
+      records = []; screen = {}; names = {}; partial = null; pending = null;
+      cur.id = null; cur.thread = null;
+      input.value = ''; renameInput.value = '';
+      thread.textContent = '';
+      delete g.chatView.refresh;
+    });
 
     function setRunning(on) {
       sendBtn.id = on ? 'chat-stop' : 'chat-send';
@@ -217,6 +234,8 @@
       sendBtn.title = on ? 'Stop' : 'Send';
       sendBtn.className = on ? 'btn d' : 'btn p';
     }
+
+    var dead = false;   // set by a lock: a run that ends later writes nothing back into the view
 
     function addPiece(text) {
       if (!partial) {
@@ -259,6 +278,7 @@
           timeout: eff.timeout, cutoff: eff.cutoff, record: eff.record, onProgress: sheet.progress };
         if (thread.querySelector('p') && !thread.querySelector('.rec')) ns.ui.shell.clear(thread);
         for await (var ev of ns.tools.chat.run(params, rctx)) {
+          if (dead) break;
           if (ev.type === 'record') {
             var r = ev.record;
             if (r.kind === 'answer') { if (partial) { partial.node.remove(); partial = null; } }
@@ -293,6 +313,7 @@
         }
       } finally {
         sheet.finish();
+        if (dead) return;
         live = null;
         setRunning(false);
         await refreshList();
@@ -371,5 +392,9 @@
     return { send: send, rerun: rerun, refresh: updateSummary };
   }
 
-  g.chatView = { render: render };
+  g.chatView = { render: render, dispose: function () {
+    var list = disposers.splice(0, disposers.length), failed = null;
+    list.forEach(function (d) { try { d(); } catch (e) { failed = failed || e; } });   // one that throws does not stop the others
+    if (failed) throw failed;
+  } };
 })();

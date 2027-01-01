@@ -369,3 +369,43 @@ test('the text of a stream error event is stored without a page key and without 
   assert.match(rec.text, /crashed/);
   assert.ok(!JSON.stringify(threads.puts).includes(KEY), 'the key is in no put');
 });
+
+// CISO F3: a lock calls forget(). The text of a not-recorded exchange is then gone from the tool, so a later run on the
+// same thread id starts from what the store holds and does not bring the private exchange back on the screen.
+test('forget drops the not-recorded exchanges that the tool kept for the page', async () => {
+  const { t, ctx } = setup();
+  await run(t, { prompt: 'off the record', thread: 't1', record: false }, ctx);
+  const before = lastThread(await run(t, { prompt: 'second', thread: 't1', record: false }, ctx));
+  assert.equal(before.records.length, 4, 'the tool kept the first exchange in memory');
+  t.tools.chat.forget();
+  const after = lastThread(await run(t, { prompt: 'third', thread: 't1', record: false }, ctx));
+  assert.deepEqual(after.records.map((r) => r.text).filter((x) => x === 'off the record' || x === 'second'), []);
+  assert.equal(after.records.length, 2, 'only the new exchange is in the thread');
+});
+
+test('forget aborts a request in flight', async () => {
+  const { t, ctx } = setup({ chat: [piece('Hel')], chatHang: true });
+  const events = [];
+  const running = (async () => { for await (const ev of t.tools.chat.run({ prompt: 'hi', thread: 't1' }, ctx)) events.push(ev); })();
+  running.catch(() => {});
+  for (let i = 0; i < 200 && !events.some((e) => e.type === 'piece'); i++) await tick();
+  assert.ok(events.some((e) => e.type === 'piece'), 'the stream is running');
+  t.tools.chat.forget();
+  await assert.rejects(running, (e) => e.code === 'aborted');
+});
+
+// CISO F10: a lock in the middle of a not-recorded answer. The aborted run still reaches save(). It must not write the
+// exchange back for the page: a run on the same thread id after the lock starts from what the store holds.
+test('an answer that ends after forget does not bring its not-recorded text back', async () => {
+  const { t, ctx, dev } = setup({ chat: [piece('Hel')], chatHang: true });
+  const events = [];
+  const running = (async () => { for await (const ev of t.tools.chat.run({ prompt: 'typed in the dark', thread: 't1', record: false }, ctx)) events.push(ev); })();
+  running.catch(() => {});
+  for (let i = 0; i < 200 && !events.some((e) => e.type === 'piece'); i++) await tick();
+  assert.ok(events.some((e) => e.type === 'piece'), 'the stream is running');
+  t.tools.chat.forget();
+  await assert.rejects(running, (e) => e.code === 'aborted');
+  dev.st.chatHang = false; dev.st.chat = [piece('Hi'), finish('stop'), DONE];
+  const again = lastThread(await run(t, { prompt: 'next', thread: 't1', record: false }, ctx));
+  assert.ok(!again.records.some((r) => r.text === 'typed in the dark'), JSON.stringify(again.records.map((r) => r.text)));
+});

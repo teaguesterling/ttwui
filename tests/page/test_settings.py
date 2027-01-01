@@ -1,4 +1,5 @@
 """Task 22: Settings. Keys, themes, the passphrase change and the device list."""
+import re
 import time
 
 from tests.page.conftest import FAKE_KEY, PASSPHRASE, add_saved_devices, dump_storage, whole_page_text
@@ -321,10 +322,13 @@ def test_lock_now_locks_the_store_and_the_unlock_screen_shows(session):
     session.goto()
     session.first_run()
     _settings(session)
+    # CISO F3: a lock empties ttwui.app.session, so the test keeps the store object it asks afterwards.
+    session.page.evaluate("() => { window.__store = ttwui.app.session.state; }")
     session.page.click("#set-lock-now")
     session.page.wait_for_selector("#un-pass", timeout=20000)
     assert session.page.locator("#thread").count() == 0 and session.page.locator("#settings").count() == 0
-    code = session.page.evaluate("ttwui.app.session.state.backends.list().then(() => 'opened', e => e.code)")
+    assert session.page.evaluate("() => ttwui.app.session === undefined"), "a lock leaves no session"
+    code = session.page.evaluate("window.__store.backends.list().then(() => 'opened', e => e.code)")
     assert code == "locked"
 
 
@@ -333,7 +337,7 @@ def test_settings_says_no_static_mode_or_server_mode(session):
     session.first_run()
     _settings(session)
     text = session.page.inner_text("body").lower()
-    assert "static mode" not in text and "server mode" not in text
+    assert not re.search(r"(static|server) mode", text)
     assert "connection" not in text and "restore" not in text      # left out in version one
 
 
