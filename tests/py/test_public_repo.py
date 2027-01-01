@@ -30,7 +30,7 @@ PRIVATE_IP = re.compile(
     r"(?<![\d.])(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168|169\.254|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}(?![\d.])")
 CALLER_HEADER = re.compile(r"x-[w]oollama-caller", re.I)
 TOKEN_ASSIGN = re.compile(r"[w]oollama[_-]?(?:token|key)\s*[:=]\s*['\"]?[A-Za-z0-9]", re.I)
-FORBIDDEN_SCRIPTS = re.compile(r"resolve-device-ip|run-[p]csvr")
+FORBIDDEN_SCRIPTS = re.compile(r"resolve-[d]evice-ip|run-[p]csvr")
 BEARER = re.compile(r"Authorization:\s*Bearer\s+(\S+)", re.I)
 BEARER_OK = re.compile(r"^(?:test-key-[a-z0-9-]+|<\S*|\$\S*|\{\S*|%s|[A-Z_]*KEY[A-Z_]*|\\?['\"`]+|\.\.\.)")
 MODULE_LINE = re.compile(r"^\s*(?:import|export)\b(?!\s*[:=(,.])")
@@ -97,13 +97,13 @@ PLANTS = [
     ("notes.md", "run srun -p " + "bat" + "ch x", "a cluster partition flag"),
     ("notes.md", "at /" + "home" + "/someone/x", "a home path"),
     ("notes.md", "link claude" + ".ai/code/abc", "a session link"),
-    ("web/a.js", "var a = '10.1.2.3';", "a private address"),
+    ("web/a.js", "var a = '10" + ".1.2.3';", "a private address"),
     ("web/a.js", "var a = '192.168." + "0.9';", "a private address"),
-    ("web/a.js", "var a = '172.20.0.1';", "a private address"),
-    ("web/a.js", "var a = '100.72.5.5';", "a private address"),
+    ("web/a.js", "var a = '172" + ".20.0.1';", "a private address"),
+    ("web/a.js", "var a = '100" + ".72.5.5';", "a private address"),
     ("web/a.js", "h['x-" + "wool" + "lama-caller'] = 1;", "the caller header"),
     ("web/a.js", "var woollama" + "_token = 'abc123';", "a token assignment"),
-    ("notes.md", "curl -H 'Authorization: Bearer realsecret123' x", "a bearer value that is not the fake key or a placeholder"),
+    ("notes.md", "curl -H 'Authorization: Bear" + "er realsecret123' x", "a bearer value that is not the fake key or a placeholder"),
     ("notes.md", "bin/resolve-" + "device-ip.py", "a forbidden script name"),
     ("web/a.js", "import x from './y.js';", "an import or export statement"),
     ("web/a.js", "export const a = 1;", "an import or export statement"),
