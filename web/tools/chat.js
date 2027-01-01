@@ -8,6 +8,7 @@
   var LIVE = Object.create(null);
   // The request in flight for each backend: id -> {ac, model}. One at a time per device (source: Device.lock).
   var ACTIVE = Object.create(null);
+  var epoch = 0;   // forget() moves it on: a run that began before it does not write LIVE
 
   function copy(x) { return JSON.parse(JSON.stringify(x)); }
   function fail(code, message) {
@@ -65,6 +66,7 @@
       cutoff: p.cutoff || 'error',
     };
     var keep = p.record !== false;
+    var born = epoch;               // a lock (forget) after this run began: its not-recorded text is not kept for the page
     var id = typeof p.thread === 'string' && p.thread ? p.thread : newId();
     // The stored text, and the thread name made from it, never hold a secret of the page's environment.
     var storedText = rules.scrub(p.prompt, ctx.environ || {}).text;
@@ -89,6 +91,7 @@
         await ctx.threads.put(id, out);
         persisted = true;
       }
+      if (born !== epoch) return;
       if (thread.records.some(function (r) { return r.notRecorded; })) LIVE[id] = { thread: thread, persisted: persisted, unnamed: unnamed };
       else delete LIVE[id];
     }
@@ -154,6 +157,7 @@
 
   // A lock calls this: the not-recorded exchanges kept for the page are dropped, and a request in flight is aborted.
   function forget() {
+    epoch++;
     Object.keys(ACTIVE).forEach(function (k) { try { ACTIVE[k].ac.abort(); } catch (e) { /* already stopped */ } delete ACTIVE[k]; });
     Object.keys(LIVE).forEach(function (k) { delete LIVE[k]; });
   }

@@ -212,6 +212,7 @@
     // A lock calls this (app.js). It stops a request in flight and drops what the view holds: the thread as shown, the typed
     // text, the answer as it streams, and the tool context of the request. The screen is removed by the Unlock view.
     g.chatView.dispose = function () {
+      dead = true;
       sheet.dismiss();
       if (live) { var l = live; live = null; try { ns.tools.chat.stop(l.ctx || {}); } catch (e) { /* stopping is best effort */ } l.ac.abort(); }
       records = []; screen = {}; names = {}; partial = null; pending = null;
@@ -229,6 +230,8 @@
       sendBtn.title = on ? 'Stop' : 'Send';
       sendBtn.className = on ? 'btn d' : 'btn p';
     }
+
+    var dead = false;   // set by a lock: a run that ends later writes nothing back into the view
 
     function addPiece(text) {
       if (!partial) {
@@ -271,6 +274,7 @@
           timeout: eff.timeout, cutoff: eff.cutoff, record: eff.record, onProgress: sheet.progress };
         if (thread.querySelector('p') && !thread.querySelector('.rec')) ns.ui.shell.clear(thread);
         for await (var ev of ns.tools.chat.run(params, rctx)) {
+          if (dead) break;
           if (ev.type === 'record') {
             var r = ev.record;
             if (r.kind === 'answer') { if (partial) { partial.node.remove(); partial = null; } }
@@ -305,6 +309,7 @@
         }
       } finally {
         sheet.finish();
+        if (dead) return;
         live = null;
         setRunning(false);
         await refreshList();

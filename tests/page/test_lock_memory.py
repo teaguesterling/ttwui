@@ -189,6 +189,28 @@ def _send_to(p, label, record, wait="#partial-answer"):
     _wait_count(p, wait, 1)
 
 
+def _send_to_stall_model(p, record):
+    _send_to(p, "stall/model, not loaded", record)
+
+
+def test_the_text_of_a_not_recorded_answer_stays_gone_after_the_stream_ends_that_a_lock_cut(chromium_session):
+    """CISO F10. A lock in the middle of an answer aborts it. The run then ends and reports a thread. Neither the tool nor the
+    view may take the text back (Chromium only: the heap is the reader)."""
+    session = chromium_session
+    session.goto()
+    session.first_run()
+    p = session.page
+    _send_to_stall_model(p, record=False)
+    try:
+        p.evaluate("() => ttwui.app.session.lockNow()")
+        p.wait_for_selector("#un-pass", timeout=20000)
+    finally:
+        session.stub.release_slow()
+    time.sleep(2.0)                                           # the aborted run ends and yields its last events
+    after = _heap_text(session)
+    assert TYPED not in after, "the text came back into the heap after the stream ended"
+
+
 # The sheet that asks before a load. make() is wrapped before the view is drawn, so the test sees when the answer to the
 # question settles: a lock must settle it (a No), or the suspended run keeps the tool context and the typed text.
 WATCH_CONFIRM = """() => {
