@@ -48,7 +48,12 @@
           var b = await st.backends.get(id);
           if (!b) throw Object.assign(new Error('no such device'), { code: 'unknown-backend' });
           var environ = {};
-          (await st.backends.list()).forEach(function (d) { environ[String(d.id).toUpperCase().replace(/-/g, '_') + '_KEY'] = d.key; });
+          // Two ids can give one name (my-dev, my_dev, MY-DEV). A name that is taken gets _2, _3, ... so no key is dropped.
+          (await st.backends.list()).forEach(function (d) {
+            var base = String(d.id).toUpperCase().replace(/[^A-Z0-9]+/g, '_'), name = base + '_KEY', n = 1;
+            while (Object.prototype.hasOwnProperty.call(environ, name)) name = base + '_' + (++n) + '_KEY';
+            environ[name] = d.key;
+          });
           var roles = {};
           (await st.roles.list()).forEach(function (r) { roles[r.role] = r.model; });
           return {

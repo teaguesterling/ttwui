@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from tests.page.conftest import (BROWSERS, FAKE_KEY, PASSPHRASE, Session, dump_storage)
+from tests.page.conftest import (BROWSERS, FAKE_KEY, PASSPHRASE, Session, add_saved_devices, device_key, dump_storage)
 
 TURBO = "Qwen/Qwen3.6-35B-A3B-Turbo"
 
@@ -277,6 +277,27 @@ def test_a_key_typed_in_the_prompt_is_not_in_the_stubs_chat_body_or_the_record(s
     stored = p.evaluate("ttwui.app.session.state.threads.list().then(l => JSON.stringify(l))")
     assert FAKE_KEY not in stored
     assert FAKE_KEY not in p.inner_text("#thread") + p.inner_text("#thread-list")
+
+
+def test_two_devices_whose_ids_differ_only_by_dash_or_underscore_are_both_scrubbed(session, more_stubs):
+    """CISO F1. The environment name of a device came from its id with - turned into _, so two ids gave one name and one key was not cut."""
+    a, b = more_stubs(2)
+    _start(session)
+    add_saved_devices(session, {"my-dev": a, "my_dev": b})
+    keys = [device_key("my-dev"), device_key("my_dev"), FAKE_KEY]
+    assert len(set(keys)) == 3
+    p = session.page
+    _send(session, "keys: %s and %s and %s" % tuple(keys))
+    _answers(p, 1)
+    bodies = [x.last_body for x in (session.stub, a, b) if x.last_body]
+    assert bodies, "no stub got the request"
+    for body in bodies:
+        text = body.decode() if isinstance(body, bytes) else body
+        for k in keys:
+            assert k not in text, "a saved device key reached a device in the chat body"
+    stored = p.evaluate("ttwui.app.session.state.threads.list().then(l => JSON.stringify(l))")
+    for k in keys:
+        assert k not in stored and k not in p.inner_text("#thread")
 
 
 def test_thread_text_is_in_no_storage_unsealed(session):
