@@ -84,7 +84,7 @@
     }
     function view() { return copy(thread); }
     async function save() {
-      if (keep && unnamed) { thread.name = storedText.trim().slice(0, 40) || 'New thread'; unnamed = false; }
+      if (keep && unnamed) { thread.name = rules.answerText(storedText).trim().slice(0, 40) || 'New thread'; unnamed = false; }   // a pasted prompt can carry bidi controls: not into a name
       if (keep && ctx.threads) {
         var out = copy(thread);
         out.records = out.records.filter(function (r) { return !r.notRecorded; });
