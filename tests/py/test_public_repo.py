@@ -27,7 +27,7 @@ WORDS = [
 # Private IPv4 ranges: 10/8, 172.16/12, 192.168/16, link-local 169.254/16 and shared 100.64/10. 127.0.0.1 and the documentation
 # ranges (192.0.2.x, 198.51.100.x, 203.0.113.x) are not in this list.
 PRIVATE_IP = re.compile(
-    r"(?<![\d.])(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168|169\.254|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}(?![\d.])")
+    r"(?<![\d.])(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168|169\.254|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}(?!\d)(?!\.\d)")
 CALLER_HEADER = re.compile(r"x-[w]oollama-caller", re.I)
 TOKEN_ASSIGN = re.compile(r"[w]oollama[_-]?(?:token|key)\s*[:=]\s*['\"]?[A-Za-z0-9]", re.I)
 FORBIDDEN_SCRIPTS = re.compile(r"resolve-[d]evice-ip|run-[p]csvr")
@@ -45,7 +45,9 @@ def problems(root):
     """Every (file, line number, what) that a tracked text file holds and must not."""
     root = pathlib.Path(root)
     found = []
-    for name in tracked(root):
+    files = tracked(root)
+    assert files, "git lists no tracked file: the scan saw nothing and would pass on anything"
+    for name in files:
         try:
             text = (root / name).read_text(encoding="utf-8")
         except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
@@ -99,6 +101,8 @@ PLANTS = [
     ("notes.md", "link claude" + ".ai/code/abc", "a session link"),
     ("web/a.js", "var a = '10" + ".1.2.3';", "a private address"),
     ("web/a.js", "var a = '192.168." + "0.9';", "a private address"),
+    ("notes.md", "the box is at 192.168." + "1.5.", "a private address"),          # a full stop ends the sentence
+    ("notes.md", "at 10." + "0.0.1, and", "a private address"),
     ("web/a.js", "var a = '172" + ".20.0.1';", "a private address"),
     ("web/a.js", "var a = '100" + ".72.5.5';", "a private address"),
     ("web/a.js", "h['x-" + "wool" + "lama-caller'] = 1;", "the caller header"),
@@ -127,8 +131,18 @@ def test_the_allowed_forms_pass(tmp_path):
         ("notes.md", "curl -H 'Authorization: Bearer test-key-kitchen-0000' x"),
         ("notes.md", "curl -H 'Authorization: Bearer <your key>' x"),
         ("web/state/src/x.js", "export const a = 1; // the unedited utote copy"),
+        ("notes.md", "version 10.1.2.3.4 of it; 1.2.3.4.5"),                      # five numbers are a version, not an address
         ("web/a.js", "var importance = 1; // the export of data is later"),
     ]
     for i, (name, line) in enumerate(ok):
         repo = _repo_with(tmp_path / str(i), name, line)
         assert problems(repo) == [], (line, problems(repo))
+
+
+def test_a_scan_that_lists_no_file_fails_and_does_not_pass(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    try:
+        problems(tmp_path)
+    except AssertionError:
+        return
+    raise AssertionError("an empty file list passed the scan")
