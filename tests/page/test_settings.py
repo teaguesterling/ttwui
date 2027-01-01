@@ -322,10 +322,13 @@ def test_lock_now_locks_the_store_and_the_unlock_screen_shows(session):
     session.goto()
     session.first_run()
     _settings(session)
+    # CISO F3: a lock empties ttwui.app.session, so the test keeps the store object it asks afterwards.
+    session.page.evaluate("() => { window.__store = ttwui.app.session.state; }")
     session.page.click("#set-lock-now")
     session.page.wait_for_selector("#un-pass", timeout=20000)
     assert session.page.locator("#thread").count() == 0 and session.page.locator("#settings").count() == 0
-    code = session.page.evaluate("ttwui.app.session.state.backends.list().then(() => 'opened', e => e.code)")
+    assert session.page.evaluate("() => ttwui.app.session === undefined"), "a lock leaves no session"
+    code = session.page.evaluate("window.__store.backends.list().then(() => 'opened', e => e.code)")
     assert code == "locked"
 
 

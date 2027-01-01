@@ -5,7 +5,9 @@ and looks for the fake key and for the text typed with Record off.
 """
 import time
 
-from tests.page.conftest import FAKE_KEY
+import pytest
+
+from tests.page.conftest import FAKE_KEY, ORIGINS, Session
 
 TYPED = "lock-memory-marker-7431"
 
@@ -112,6 +114,15 @@ def test_after_a_lock_a_page_context_call_cannot_get_a_context_with_the_key(sess
     assert got["ok"] is False or FAKE_KEY not in got["env"], "a kept ctxFor still hands out the key"
 
 
+@pytest.fixture(params=ORIGINS, ids=["chromium-%s" % o for o in ORIGINS])
+def chromium_session(request, browsers, file_url, http_url, serve_url, stub):
+    """Chromium only: a heap snapshot is a DevTools protocol call, and Firefox has none in Playwright."""
+    url = {"file": file_url, "http": http_url, "serve": serve_url}[request.param]
+    s = Session(browsers("chromium"), "chromium", request.param, url, stub)
+    yield s
+    s.close()
+
+
 def _heap_text(session):
     """The V8 heap snapshot of the page (Chromium only), after a garbage collection, as one text. The strings of the page are in it."""
     cdp = session.ctx.new_cdp_session(session.page)
@@ -124,12 +135,9 @@ def _heap_text(session):
     return "".join(chunks)
 
 
-def test_the_heap_of_the_page_after_a_lock_holds_no_copy_of_the_typed_text(session):
-    """The walk above cannot see closures. The heap can: a closure that kept the screen keeps the text with it (Chromium only;
-    Firefox has no heap snapshot call in Playwright)."""
-    if session.name != "chromium":
-        import pytest
-        pytest.skip("a heap snapshot needs the Chromium DevTools protocol")
+def test_the_heap_of_the_page_after_a_lock_holds_no_copy_of_the_typed_text(chromium_session):
+    """The walk above cannot see closures. The heap can: a closure that kept the screen keeps the text with it (Chromium only, see the fixture)."""
+    session = chromium_session
     _typed_with_record_off_then_locked(session)
     p = session.page
     before = _heap_text(session)
@@ -141,12 +149,10 @@ def test_the_heap_of_the_page_after_a_lock_holds_no_copy_of_the_typed_text(sessi
     assert TYPED not in after, "a copy of the text typed with Record off is in the heap after the lock"
 
 
-def test_the_heap_of_the_page_after_a_lock_in_the_middle_of_an_answer_holds_no_copy_of_the_key(session):
+def test_the_heap_of_the_page_after_a_lock_in_the_middle_of_an_answer_holds_no_copy_of_the_key(chromium_session):
     """A request that is still running holds the tool context, and the context holds every key (environ). A lock must drop it
     (Chromium only, as above). The key is in the heap only while a request runs, so this is the case that can show it."""
-    if session.name != "chromium":
-        import pytest
-        pytest.skip("a heap snapshot needs the Chromium DevTools protocol")
+    session = chromium_session
     session.goto()
     session.first_run()
     p = session.page
