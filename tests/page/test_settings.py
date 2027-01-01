@@ -335,3 +335,29 @@ def test_settings_says_no_static_mode_or_server_mode(session):
     text = session.page.inner_text("body").lower()
     assert "static mode" not in text and "server mode" not in text
     assert "connection" not in text and "restore" not in text      # left out in version one
+
+
+def test_an_https_device_on_a_saved_http_devices_host_and_port_is_a_separate_device(session):
+    """CISO F8. The id once left out the scheme: adding https://host:port over a saved http://host:port replaced that
+    device and its key. The ids come from the page's own function; the https device has another (fake) key."""
+    session.goto()
+    session.first_run()
+    p = session.page
+    http_id = p.evaluate("ttwui.ui.firstRun.backendId('http', %r)" % session.stub.addr)
+    https_id = p.evaluate("ttwui.ui.firstRun.backendId('https', %r)" % session.stub.addr)
+    assert http_id != https_id
+    assert p.evaluate("ttwui.app.session.state.backends.list().then(l => l.map(d => d.id))") == [http_id]
+    # what the add form saves for the https address
+    p.evaluate("""async ([id, addr]) => { await ttwui.app.session.state.backends.put({id, name: id, kind: 'device', scheme: 'https', address: addr, key: 'test-key-kitchen-9999'}); }""",
+               [https_id, session.stub.addr])
+    devices = p.evaluate("ttwui.app.session.state.backends.list().then(l => l.map(d => [d.id, d.scheme, d.key]))")
+    assert sorted(devices) == sorted([[http_id, "http", FAKE_KEY], [https_id, "https", "test-key-kitchen-9999"]]), "a device was replaced"
+    assert sorted(p.evaluate("ttwui.app.session.state.origins()")) == sorted([session.device_url, "https://" + session.stub.addr])
+    # a request to the https origin must not carry the http device's key: the stub is plain http, so the TLS hello reaches it
+    # as garbage and it sees no request at all, and certainly none with the key
+    before = len(session.stub.requests)
+    session.stub.last_auth = None
+    p.evaluate("""async (id) => { try { const ctx = await ttwui.app.session.ctxFor(id);
+      await ttwui.backends.device.deviceJson(ctx, 'v1', '/models', {timeoutMs: 3000}); } catch (e) { } }""", https_id)
+    assert session.stub.last_auth is None, "the stub saw an Authorization on a call meant for the https origin"
+    assert len(session.stub.requests) == before

@@ -33,9 +33,10 @@
     if (m) { scheme = m[1].toLowerCase(); t = m[2]; }
     return { scheme: scheme, address: ns.backends.address.checkAddress(t.replace(/\/+$/, '')) };
   }
-  function backendId(address) {
-    // The port stays in the id: two devices on one host (different ports) must not replace each other.
-    return (address.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)) || 'device';
+  // The scheme and the port stay in the id: http://h:p and https://h:p are two devices with two keys (CISO F8), and two
+  // devices on one host (different ports) must not replace each other. No data saved before this id exists, so none is migrated.
+  function backendId(scheme, address) {
+    return ((scheme + '-' + address).replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/, '')) || 'device';
   }
 
   // A test with a backend that is not saved: the transport reads it from this closure, and the key goes only to that address.
@@ -113,7 +114,7 @@
         pass.value = '';                                                // the passphrase is not kept past the open window
         say('Testing the connection…');
         await testConnection(d.scheme, d.address, d.key);
-        await ctx.state.backends.put({ id: backendId(d.address), name: backendId(d.address), kind: 'device', scheme: d.scheme, address: d.address, key: d.key });
+        await ctx.state.backends.put({ id: backendId(d.scheme, d.address), name: backendId(d.scheme, d.address), kind: 'device', scheme: d.scheme, address: d.address, key: d.key });
         key.value = '';                                                 // a key is not shown again after the save
         d = null;
         say(RESULT.ok);
