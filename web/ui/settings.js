@@ -111,7 +111,8 @@
       ns.ui.shell.clear(devBox);
       var list = await st.backends.list();
       if (!list.length) devBox.appendChild(el('p', { id: 'set-no-devices', class: 'mute', text: 'No device is saved. Add one to chat.' }));
-      list.forEach(function (b) {
+      list.forEach(function (saved) {
+        var b = Object.assign({}, saved); delete b.key;   // the buttons below keep b for as long as the page holds this view: no key in it (a Change reads the saved key when it needs it)
         var row = el('div', { class: 'row', 'data-device': b.id, css: { flexWrap: 'wrap', gap: '8px', alignItems: 'center' } });
         row.appendChild(el('span', { css: { flexGrow: '1' } }, [el('b', { text: b.name || b.id }), el('span', { class: 'foot', text: ' ' + b.scheme + '://' + b.address + ' · Key set', css: { display: 'block' } })]));
         var change = el('button', { class: 'btn dev-change', type: 'button', text: 'Change' });

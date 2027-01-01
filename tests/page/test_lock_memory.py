@@ -264,6 +264,21 @@ def test_the_heap_after_a_lock_with_the_confirm_sheet_open_holds_no_key_and_no_t
     assert TYPED not in after, "a copy of the typed text is in the heap after a lock with the sheet open"
 
 
+def test_the_heap_after_a_visit_to_settings_and_a_lock_holds_no_copy_of_the_key(chromium_session):
+    """A sibling of F3 that the F9 review found: the devices list of the Settings view kept each saved device with its key, in the
+    closures of its Change and Remove buttons, and the view stayed reachable after the lock."""
+    session = chromium_session
+    session.goto()
+    session.first_run()
+    p = session.page
+    p.evaluate("() => { location.hash = '#settings'; }")
+    p.wait_for_selector("#settings .dev-change", timeout=20000)
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    time.sleep(1.0)
+    assert FAKE_KEY not in _heap_text(session), "a copy of the device key is in the heap after a visit to Settings and a lock"
+
+
 def _away_and_back(p):
     """Leave the chat for Settings and come back: the page draws a new chat view, and the first one is no longer the current one."""
     p.evaluate("() => { location.hash = '#settings'; }")
