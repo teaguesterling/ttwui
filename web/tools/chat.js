@@ -152,5 +152,11 @@
     } catch (e) { /* the request is already stopped */ }
   }
 
-  g.chat = { run: run, stop: stop };
+  // A lock calls this: the not-recorded exchanges kept for the page are dropped, and a request in flight is aborted.
+  function forget() {
+    Object.keys(ACTIVE).forEach(function (k) { try { ACTIVE[k].ac.abort(); } catch (e) { /* already stopped */ } delete ACTIVE[k]; });
+    Object.keys(LIVE).forEach(function (k) { delete LIVE[k]; });
+  }
+
+  g.chat = { run: run, stop: stop, forget: forget };
 })();

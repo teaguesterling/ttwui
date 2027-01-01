@@ -16,7 +16,16 @@
 
     var started = await store.hasAccount(provider);
     var state;
-    function lockNow(st) { clearTimeout(ns.app.lockTimer); st.lock(); state = null; showUnlock(); }   // also for a store that First run opened
+    // What a lock drops besides the store: the chat view's screen, the not-recorded exchanges of the chat tool, and the session
+    // (its context builder reaches every device key). Without this the text and the keys stay in page memory until a reload.
+    function forgetSession() {
+      var s = ns.app.session;
+      if (ns.ui.chatView && ns.ui.chatView.dispose) ns.ui.chatView.dispose();
+      if (ns.tools.chat && ns.tools.chat.forget) ns.tools.chat.forget();
+      if (s) Object.keys(s).forEach(function (k) { delete s[k]; });
+      ns.app.session = undefined;
+    }
+    function lockNow(st) { clearTimeout(ns.app.lockTimer); forgetSession(); st.lock(); state = null; showUnlock(); }   // also for a store that First run opened
     function lockLater(st) {
       clearTimeout(ns.app.lockTimer);
       function arm(mins) {

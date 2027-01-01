@@ -209,6 +209,17 @@
     }
 
     g.chatView.refresh = function () { return updateSummary(); };   // the Devices menu calls this when it closes
+    // A lock calls this (app.js). It stops a request in flight and drops what the view holds: the thread as shown, the typed
+    // text, the answer as it streams, and the tool context of the request. The screen is removed by the Unlock view.
+    g.chatView.dispose = function () {
+      if (live) { var l = live; live = null; try { ns.tools.chat.stop(l.ctx || {}); } catch (e) { /* stopping is best effort */ } l.ac.abort(); }
+      records = []; screen = {}; names = {}; partial = null; pending = null;
+      cur.id = null; cur.thread = null;
+      input.value = ''; renameInput.value = '';
+      thread.textContent = '';
+      delete g.chatView.refresh;
+      delete g.chatView.dispose;
+    };
 
     function setRunning(on) {
       sendBtn.id = on ? 'chat-stop' : 'chat-send';

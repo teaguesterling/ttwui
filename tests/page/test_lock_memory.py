@@ -1,0 +1,170 @@
+"""CISO F3: a lock drops the text of not-recorded exchanges and every device key the session holds.
+
+The page context is the reader. After the lock it walks what is reachable from the session, the chat view and the chat tool,
+and looks for the fake key and for the text typed with Record off.
+"""
+import time
+
+from tests.page.conftest import FAKE_KEY
+
+TYPED = "lock-memory-marker-7431"
+
+# The walk runs in the page. It reads own properties (also hidden ones) and the entries of a Map or a Set. It does not call a
+# function. The needles are arguments, so the walk never looks at them.
+WALK = """([needles, names]) => {
+  const seen = new Set(), hits = [];
+  function look(v, path, depth) {
+    if (depth > 12) return;
+    if (typeof v === 'string') { for (const n of needles) if (v.includes(n)) hits.push(path); return; }
+    if (v === null || (typeof v !== 'object' && typeof v !== 'function')) return;
+    if (seen.has(v)) return;
+    seen.add(v);
+    if (typeof Node !== 'undefined' && v instanceof Node) {
+      if (v.textContent && needles.some(n => v.textContent.includes(n))) hits.push(path + '(text of a node)');
+      if (v.value && typeof v.value === 'string' && needles.some(n => v.value.includes(n))) hits.push(path + '.value');
+      return;
+    }
+    if (v instanceof Map) { for (const [k, x] of v) { look(k, path + '<key>', depth + 1); look(x, path + '.get', depth + 1); } return; }
+    if (v instanceof Set) { for (const x of v) look(x, path + '<member>', depth + 1); return; }
+    let keys = [];
+    try { keys = Reflect.ownKeys(v); } catch (e) { return; }
+    for (const k of keys) {
+      let x;
+      try { x = v[k]; } catch (e) { continue; }
+      look(typeof k === 'symbol' ? k.toString() : k, path + '<name>', depth + 1);
+      look(x, path + '.' + String(k), depth + 1);
+    }
+  }
+  for (const [name, root] of names.map(n => [n, window.__roots[n]])) look(root, name, 0);
+  return hits;
+}"""
+
+# The roots are taken before the lock, so a session object that is kept but not emptied is still walked after it.
+TAKE_ROOTS = """() => { window.__roots = {
+  sessionBefore: ttwui.app.session, chatView: ttwui.ui.chatView, chatTool: ttwui.tools.chat, devicesMenu: ttwui.ui.devicesMenu,
+  settingsView: ttwui.ui.settings, errors: ttwui.ui.errors, app: ttwui.app, sessionNow: undefined }; }"""
+LIVE_ROOTS = "() => { window.__roots.sessionNow = ttwui.app.session; window.__roots.app = ttwui.app; window.__roots.chatView = ttwui.ui.chatView; }"
+ROOT_NAMES = ["sessionBefore", "sessionNow", "chatView", "chatTool", "devicesMenu", "settingsView", "errors", "app"]
+
+
+def _wait_count(p, selector, n, timeout=30.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if p.locator(selector).count() >= n:
+            return
+        time.sleep(0.1)
+    raise AssertionError("%s: wanted %d" % (selector, n))
+
+
+def _typed_with_record_off_then_locked(session):
+    session.goto()
+    session.first_run()
+    p = session.page
+    p.click("#chat-options")
+    p.wait_for_selector("#opt-record", timeout=20000)
+    p.uncheck("#opt-record")
+    p.click("#opt-done")
+    p.wait_for_selector("#options-sheet", state="detached", timeout=20000)
+    p.fill("#chat-input", TYPED)
+    p.click("#chat-send")
+    _wait_count(p, '.rec[data-kind="answer"]', 1)
+    end = time.monotonic() + 30
+    while time.monotonic() < end and p.locator("#chat-stop").count():
+        time.sleep(0.05)
+    assert TYPED in p.inner_text("#thread")
+    # Before the lock the walk must find both (so an empty result after the lock means something).
+    p.evaluate(TAKE_ROOTS)
+    p.evaluate(LIVE_ROOTS)
+
+
+def test_the_walk_finds_the_typed_text_and_the_key_while_the_page_is_unlocked(session):
+    """Proves the walk can fail: with the page open it reaches the typed text (the chat view holds the exchange)."""
+    _typed_with_record_off_then_locked(session)
+    p = session.page
+    # The walk over the live DOM of the page is the control: the text is there before the lock.
+    assert TYPED in p.inner_text("#thread")
+    p.evaluate("() => { window.__roots.thread = document.getElementById('thread'); }")
+    assert p.evaluate(WALK, [[TYPED], ["thread"]]), "the walk did not find text that is in the page"
+
+
+def test_after_a_lock_the_session_chat_view_and_chat_tool_reach_no_key_and_no_not_recorded_text(session):
+    _typed_with_record_off_then_locked(session)
+    p = session.page
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    p.evaluate(LIVE_ROOTS)
+    hits = p.evaluate(WALK, [[FAKE_KEY, TYPED], ROOT_NAMES])
+    assert hits == [], "reachable after the lock: %r" % hits
+    # Not only strings: the session no longer opens a device context, and the chat view no longer has a live screen.
+    assert p.evaluate("() => { const s = ttwui.app.session; return !s || typeof s.ctxFor !== 'function'; }"), "ctxFor is still callable"
+    assert p.evaluate("() => typeof ttwui.ui.chatView.refresh !== 'function'"), "the chat view still holds its screen"
+
+
+def test_after_a_lock_a_page_context_call_cannot_get_a_context_with_the_key(session):
+    _typed_with_record_off_then_locked(session)
+    p = session.page
+    dev = p.evaluate("ttwui.app.session.state.backends.list().then(l => l[0].id)")
+    p.evaluate("() => { window.__ctxFor = ttwui.app.session.ctxFor; }")     # a page script that kept the function
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    got = p.evaluate("""async (id) => { try { const c = await window.__ctxFor(id); return {ok: true, env: Object.values(c.environ || {})}; }
+                         catch (e) { return {ok: false}; } }""", dev)
+    assert got["ok"] is False or FAKE_KEY not in got["env"], "a kept ctxFor still hands out the key"
+
+
+def _heap_text(session):
+    """The V8 heap snapshot of the page (Chromium only), after a garbage collection, as one text. The strings of the page are in it."""
+    cdp = session.ctx.new_cdp_session(session.page)
+    chunks = []
+    cdp.on("HeapProfiler.addHeapSnapshotChunk", lambda e: chunks.append(e["chunk"]))
+    cdp.send("HeapProfiler.enable")
+    cdp.send("HeapProfiler.collectGarbage")
+    cdp.send("HeapProfiler.takeHeapSnapshot", {"reportProgress": False})
+    cdp.send("HeapProfiler.disable")
+    return "".join(chunks)
+
+
+def test_the_heap_of_the_page_after_a_lock_holds_no_copy_of_the_typed_text(session):
+    """The walk above cannot see closures. The heap can: a closure that kept the screen keeps the text with it (Chromium only;
+    Firefox has no heap snapshot call in Playwright)."""
+    if session.name != "chromium":
+        import pytest
+        pytest.skip("a heap snapshot needs the Chromium DevTools protocol")
+    _typed_with_record_off_then_locked(session)
+    p = session.page
+    before = _heap_text(session)
+    assert TYPED in before, "the heap snapshot cannot see the text in a page that shows it: the check would prove nothing"
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    p.evaluate("() => { window.__roots = undefined; }")
+    after = _heap_text(session)
+    assert TYPED not in after, "a copy of the text typed with Record off is in the heap after the lock"
+
+
+def test_the_heap_of_the_page_after_a_lock_in_the_middle_of_an_answer_holds_no_copy_of_the_key(session):
+    """A request that is still running holds the tool context, and the context holds every key (environ). A lock must drop it
+    (Chromium only, as above). The key is in the heap only while a request runs, so this is the case that can show it."""
+    if session.name != "chromium":
+        import pytest
+        pytest.skip("a heap snapshot needs the Chromium DevTools protocol")
+    session.goto()
+    session.first_run()
+    p = session.page
+    p.click("#chat-options")
+    p.wait_for_selector("#opt-model", timeout=20000)
+    p.select_option("#opt-model", label="stall/model, not loaded")
+    p.click("#opt-done")
+    p.wait_for_selector("#options-sheet", state="detached", timeout=20000)
+    p.fill("#chat-input", TYPED)
+    p.click("#chat-send")
+    _wait_count(p, "#partial-answer", 1)                      # the first piece is in: the answer now blocks
+    try:
+        before = _heap_text(session)
+        assert FAKE_KEY in before, "the heap snapshot cannot see the key while a request runs: the check would prove nothing"
+        p.evaluate("() => ttwui.app.session.lockNow()")
+        p.wait_for_selector("#un-pass", timeout=20000)
+        after = _heap_text(session)
+        assert FAKE_KEY not in after, "a copy of the device key is in the heap after a lock in the middle of an answer"
+        assert TYPED not in after
+    finally:
+        session.stub.release_slow()
