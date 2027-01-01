@@ -584,3 +584,20 @@ def test_a_settings_form_disposer_that_throws_does_not_stop_the_disposers_of_the
     p.evaluate("() => ttwui.app.session.lockNow()")
     p.wait_for_selector("#un-pass", timeout=20000)
     assert p.evaluate("window.__second.value") == "", "a disposer that threw stopped the next one: the typed key is still in the form"
+
+
+# Platform review G2: the every-area heap test shows message 10 but never clicks Unlock, so a holder on that path was invisible.
+def test_the_heap_after_a_click_on_unlock_has_finished_and_a_lock_holds_no_copy_of_the_key(chromium_session):
+    session = chromium_session
+    if session.origin != "serve":
+        session.stub.cors_classes["account"] = True            # the browser may call the unlock route (ttwui-serve relays it)
+    _device_locked_message_on_screen(session)
+    p = session.page
+    p.click("#err-unlock")                                     # the key goes to the unlock route; the stub unlocks; the page asks again
+    _wait_count(p, '.rec[data-kind="answer"]', 1)              # the asked-again answer is in
+    p.wait_for_selector("#chat-stop", state="detached", timeout=30000)
+    assert session.stub.locked is False, "the unlock call did not reach the stub: the test does not cover the Unlock path"
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    p.wait_for_timeout(1000)
+    assert FAKE_KEY not in _heap_text(session), "a copy of the device key is in the heap after an Unlock click and a lock"
