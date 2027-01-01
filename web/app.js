@@ -40,11 +40,21 @@
         state: st,
         choice: 'best',
         transport: ns.backends.transport.makeTransport({ getBackend: function (id) { return st.backends.get(id); } }),
-        // The tool context for one saved device (what Task 25 hands to chat.run).
+        // The tool context for one saved device (what the chat view hands to chat.run). It adds, for the tools:
+        //   settings  the store's settings (askBeforeModelChange), roles (the role to model map), threads,
+        //   environ   every saved device's key under its name (KITCHEN_KEY), so the scrub rule cuts a key typed into a prompt.
+        // The view adds confirm and signal. No key accessor is here: only the unlock button adds one (ui/errors.js, unlockDevice).
         ctxFor: async function (id) {
           var b = await st.backends.get(id);
           if (!b) throw Object.assign(new Error('no such device'), { code: 'unknown-backend' });
-          return { backend: { id: b.id }, transport: session.transport, threads: st.threads };
+          var environ = {};
+          (await st.backends.list()).forEach(function (d) { environ[String(d.id).toUpperCase().replace(/-/g, '_') + '_KEY'] = d.key; });
+          var roles = {};
+          (await st.roles.list()).forEach(function (r) { roles[r.role] = r.model; });
+          return {
+            backend: { id: b.id, name: b.name || b.id }, backendInfo: { scheme: b.scheme, address: b.address },
+            transport: session.transport, threads: st.threads, settings: st.settings, roles: roles, environ: environ,
+          };
         },
         // Add, change and remove each tighten again, from meta/origins only: a removed origin is blocked at once.
         retighten: async function () { ns.csp.tighten((await st.origins()) || []); },

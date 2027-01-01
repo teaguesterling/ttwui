@@ -262,6 +262,12 @@ class StubDevice:
                     self.wfile.write(("data: %s\n\n" % json.dumps(d)).encode())
                     self.wfile.flush()
 
+                if model == "empty/model":   # reasoning only, no content (source: Device.ask)
+                    ev({"reasoning_content": "thinking only"})
+                    ev({}, "stop")
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush()
+                    return
                 ev({"content": "hi"})
                 if model == "drop/model":   # the connection ends mid-answer: no finish, no DONE, no event
                     self.connection.shutdown(socket.SHUT_RDWR)
