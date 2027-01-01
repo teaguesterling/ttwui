@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadScripts } from './load.mjs';
 
-const load = () => loadScripts(['data.js', 'rules/resolve-model.js', 'backends/device.js', 'tools/models.js']);
+const load = () => loadScripts(['data.js', 'rules/resolve-model.js', 'rules/answer-text.js', 'backends/device.js', 'tools/models.js']);
 const KEY = 'test-key-kitchen-0000';
 const TURBO = 'Qwen/Qwen3.6-35B-A3B-Turbo';
 const GEMMA = 'google/gemma-4-26B-A4B-it';
@@ -173,4 +173,19 @@ test('deviceJson with raw returns the unread Response after the same status chec
   for (const [status, code] of [[401, 'key-rejected'], [502, 'device-locked'], [429, 'queue-full'], [500, 'device-error']]) {
     await assert.rejects(backends.device.deviceJson(mk(status), 'v1', '/x', { raw: true }), (e) => e.code === code, code);
   }
+});
+
+// PR 14 review F-2, CISO F5: a model id is the device's text. It reaches the footer and messages 4 and 8, so it is cleaned at the source.
+test('a model id with a bidi override or an escape character is listed without them, in all three routes', async () => {
+  const evil = 'evil\u202emodel\u001bX';
+  const t = fakeTransport({
+    'GET v1 /models': { data: { data: [{ id: evil }, { id: 'only/v1\u202e' }] } },
+    'GET mgmt /models/': { data: { models: [{ model_id: evil, installed: true }] } },
+    'GET mgmt /models/running': { data: { running: [evil], instances: { running: [{ model_id: evil, npu_usage: 0.25 }] } } },
+  });
+  const out = await run(t);
+  assert.deepEqual(out.items.map((i) => i.id), ['evilmodelX', 'only/v1']);
+  const item = out.items[0];
+  assert.deepEqual([item.running, item.npuUsage], [true, 0.25], 'the running flag and the npu share still match the cleaned id');
+  assert.ok(!JSON.stringify(out).match(/[\u202e\u001b]/), 'no control or bidi character is left in the listing');
 });

@@ -5,6 +5,9 @@
 
   function isObj(x) { return x !== null && typeof x === 'object' && !Array.isArray(x); }
 
+  // A model id is the device's text: it is shown in the footer and in messages. Control and bidi characters are removed at the source.
+  function clean(id) { return ns.rules.answerText(id); }
+
   // Catalog entries of GET /api/v1/models/: a list, or {data|models: [...]} (source: Device.installed).
   function catalogEntries(d) {
     var list = Array.isArray(d) ? d : (isObj(d) ? (Array.isArray(d.data) ? d.data : (Array.isArray(d.models) ? d.models : [])) : []);
@@ -32,12 +35,12 @@
     var ranIds = {};
     var npu = {};
     if (isObj(running)) {
-      (Array.isArray(running.running) ? running.running : []).forEach(function (id) { if (typeof id === 'string') ranIds[id] = true; });
+      (Array.isArray(running.running) ? running.running : []).forEach(function (id) { if (typeof id === 'string') ranIds[clean(id)] = true; });
       var inst = isObj(running.instances) && Array.isArray(running.instances.running) ? running.instances.running : [];
       inst.forEach(function (m) {
         if (isObj(m) && typeof m.model_id === 'string') {
-          ranIds[m.model_id] = true;
-          if (typeof m.npu_usage === 'number') npu[m.model_id] = m.npu_usage;
+          ranIds[clean(m.model_id)] = true;
+          if (typeof m.npu_usage === 'number') npu[clean(m.model_id)] = m.npu_usage;
         }
       });
     }
@@ -45,15 +48,16 @@
     var order = [];
     var byId = Object.create(null);
     catalogEntries(catalog).forEach(function (m) {
-      var id = m.model_id || m.fullname;
+      var id = clean(m.model_id || m.fullname);
       if (byId[id]) return;
       byId[id] = { entry: m, installed: m.installed !== false };
       order.push(id);
     });
     (isObj(openai) && Array.isArray(openai.data) ? openai.data : []).forEach(function (m) {
-      if (isObj(m) && typeof m.id === 'string' && m.id && !byId[m.id]) {
-        byId[m.id] = { entry: null, installed: true };
-        order.push(m.id);
+      var oid = isObj(m) && typeof m.id === 'string' ? clean(m.id) : '';
+      if (oid && !byId[oid]) {
+        byId[oid] = { entry: null, installed: true };
+        order.push(oid);
       }
     });
 
