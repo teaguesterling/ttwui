@@ -117,8 +117,8 @@
       var dctx = null;
       try { dctx = await session.ctxFor(rec.device); } catch (e) { /* the device is gone from the store: no unlock */ }
       var on = dctx ? E.handlers(session, rec.device, dctx, {
-        retry: function () { return rerun({}); },
-        continue: function () { return rerun({ max_tokens: ev.next }); },
+        retry: function () { return rerun({}, rec.device); },
+        continue: function () { return rerun({ max_tokens: ev.next }, rec.device); },
         limit: function () { return openOptions(); },
       }, function () { return note; }) : {};
       note = E.render(into, c.id, Object.assign({}, ev, c, { on: on }), c.variant);
@@ -134,7 +134,7 @@
       var copy = el('button', { class: 'btn q copy', type: 'button', text: 'Copy', 'aria-label': 'Copy the answer', title: 'Copy the answer', css: { minHeight: '44px' } });
       var again = el('button', { class: 'btn q rerun', type: 'button', text: 'Run again', 'aria-label': 'Run again', title: 'Run again', css: { minHeight: '44px' } });
       copy.addEventListener('click', function () { copyText(rec.text); });
-      again.addEventListener('click', function () { rerun({}); });
+      again.addEventListener('click', function () { rerun({}, rec.device); });
       var foot = el('div', { class: 'row foot', css: { gap: '8px' } }, [
         el('span', { class: 'rec-foot', text: nameOf(rec.device) + ' · ' + (rec.model || '') + ' · ' + fmtTime(rec.time) + (rec.notRecorded ? ' · not recorded' : '') }),
         copy, again,
@@ -240,7 +240,7 @@
       try {
         await loadNames();
         var eff = ns.ui.options.effective(await settingsNow(), cur.thread && cur.thread.options, Object.assign({}, pending && pending.params, over.params));
-        var chosen = pending && pending.device;
+        var chosen = over.device || (pending && pending.device);   // Run again, Continue and the retry after Unlock name the device of the message
         pending = null;
         var dev = chosen || await ns.ui.devicesMenu.target(session, eff.model);
         if (!dev) {
@@ -301,12 +301,12 @@
     }
 
     // Run again: the last user text, with the options of that exchange. `over` changes some (Continue raises the limit).
-    function rerun(over) {
+    function rerun(over, device) {
       var lastUser = null;
       for (var i = records.length - 1; i >= 0 && !lastUser; i--) if (records[i].kind === 'user') lastUser = records[i];
       if (!lastUser) return;
       var o = Object.assign({}, lastUser.options || {}, over || {});
-      return send(lastUser.text, { params: { model: o.model, think: o.think, max_tokens: o.max_tokens, timeout: o.timeout, cutoff: o.cutoff } });
+      return send(lastUser.text, { device: device, params: { model: o.model, think: o.think, max_tokens: o.max_tokens, timeout: o.timeout, cutoff: o.cutoff } });
     }
 
     function openOptions() {

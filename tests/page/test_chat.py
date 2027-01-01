@@ -194,6 +194,32 @@ def test_run_again_sends_the_last_user_text_again_with_the_same_options(session)
     assert _count(p, '.rec[data-kind="user"]') == 2
 
 
+def _chats(stub):
+    return [r for r in stub.requests if r["method"] == "POST" and r["path"].endswith("/chat/completions")]
+
+
+def test_run_again_goes_to_the_device_of_the_answer_not_to_the_best_available_one(session, more_stubs):
+    """PR 14 review F-3. Run again, Continue and the retry after Unlock name a device in the message. They must go to that one."""
+    (other,) = more_stubs(1)
+    _start(session)
+    add_saved_devices(session, {"garage": other})
+    p = session.page
+    other.locked = True                                   # only the first device can answer the first question
+    _send(session, "the question")
+    _answers(p, 1)
+    assert len(_chats(session.stub)) == 1 and _chats(other) == []
+    other.locked = False
+    before = len(session.stub.requests)
+    session.stub.locked = True                            # now Best available would choose the other device
+    p.click('.rec[data-kind="answer"] .rerun')
+    end = time.monotonic() + 30
+    while time.monotonic() < end and not _chats(other) and len(session.stub.requests) == before:
+        time.sleep(0.1)
+    time.sleep(1.0)
+    assert len(session.stub.requests) > before, "Run again did not ask the device of the answer"
+    assert _chats(other) == [], "Run again sent the prompt to a device the answer does not name"
+
+
 def test_copy_puts_the_answer_text_on_the_clipboard_and_sends_no_request(session):
     _start(session)
     p = session.page
