@@ -335,3 +335,15 @@ test('a view that stops reading early (return) still gets the user record saved 
     assert.equal(th.records[0].text, 'hi');
   }
 });
+
+// ---- the answer-text rule (PR 11 review F2): the stored record, the screen and the next request get clean text ----
+
+test('the stored answer is clean: a<U+202E>b<ESC>c\\nd\\te is stored as abc\\nd\\te, and the next request sends that — source: answerText', async () => {
+  const { t, ctx, threads, dev } = setup({ chat: [piece('a\u202eb'), piece('\u001bc\nd\te'), finish('stop'), DONE] });
+  const events = await run(t, { prompt: 'first', thread: 't1' }, ctx);
+  assert.equal(events.filter((e) => e.type === 'record').at(-1).record.text, 'abc\nd\te');
+  assert.equal(threads.map.get('t1').records.at(-1).text, 'abc\nd\te');
+  assert.ok(!JSON.stringify([...threads.map.values()]).includes('\u202e'));
+  await run(t, { prompt: 'second', thread: 't1' }, ctx);
+  assert.deepEqual(messagesSent(dev), ['user:first', 'assistant:abc\nd\te', 'user:second']);
+});

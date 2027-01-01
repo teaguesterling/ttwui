@@ -411,3 +411,27 @@ test('params.onModel is told the model as soon as it is chosen, before the load 
   await chat(t, [user('hi')], P({ model: GEMMA, onModel: (m) => seen.push([m, paths(d.transport).some((p) => p.includes('start/stream'))]) }), ctx);
   assert.deepEqual(seen, [[GEMMA, false]]);
 });
+
+// ---- the answer-text rule (PR 11 review F2): bidi overrides and control characters never leave streamChat ----
+
+test('piece text, done.text and done.thinking are clean: a bidi override and an ESC go, \\n and \\t stay — source: answerText', async () => {
+  const d = device({ chat: [reasoning('th\u202eink\u001b!'), piece('a\u202eb'), piece('\u001bc\nd'), piece('\te\u0007'), finish('stop'), DONE] });
+  const { t, ctx } = ctxOf(d);
+  const out = await chat(t, [user('hi')], P(), ctx);
+  assert.deepEqual(out.filter((e) => e.type === 'piece').map((e) => e.text), ['ab', 'c\nd', '\te']);
+  const done = out.at(-1);
+  assert.equal(done.text, 'abc\nd\te');
+  assert.equal(done.thinking, 'think!');
+});
+
+test('a piece that is only control characters is not yielded and does not count as an answer', async () => {
+  const d = device({ chat: [piece('\u202e\u001b'), finish('stop'), DONE] });
+  const { t, ctx } = ctxOf(d);
+  await assert.rejects(chat(t, [user('hi')], P(), ctx), (e) => e.code === 'empty');
+});
+
+test('an answer of reasoning only, with control characters in it, still throws reasoned-only', async () => {
+  const d = device({ chat: [reasoning('\u202e'), reasoning('hmm'), finish('stop'), DONE] });
+  const { t, ctx } = ctxOf(d);
+  await assert.rejects(chat(t, [user('hi')], P(), ctx), (e) => e.code === 'reasoned-only');
+});
