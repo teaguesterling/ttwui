@@ -279,6 +279,28 @@ def test_the_heap_after_a_visit_to_settings_and_a_lock_holds_no_copy_of_the_key(
     assert FAKE_KEY not in _heap_text(session), "a copy of the device key is in the heap after a visit to Settings and a lock"
 
 
+def test_the_heap_after_a_visit_to_every_area_the_devices_menu_and_the_options_sheet_and_a_lock_holds_no_copy_of_the_key(chromium_session):
+    """What the lock claim covers: the areas of the page that were open, the Devices menu and the Options sheet, then a lock."""
+    session = chromium_session
+    session.goto()
+    session.first_run()
+    p = session.page
+    p.click("#chat-options")
+    p.wait_for_selector("#opt-model", timeout=20000)
+    p.click("#opt-done")
+    p.wait_for_selector("#options-sheet", state="detached", timeout=20000)
+    for area in ("tools", "status", "manage", "settings", "chat"):
+        p.evaluate("(a) => { location.hash = '#' + a; }", area)
+        p.wait_for_selector("#area", timeout=20000)
+        time.sleep(0.5)
+    p.click("#top-devices")
+    p.wait_for_selector("#devices-sheet", timeout=20000)
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    time.sleep(1.0)
+    assert FAKE_KEY not in _heap_text(session), "a copy of the device key is in the heap after the areas were visited and a lock"
+
+
 def _away_and_back(p):
     """Leave the chat for Settings and come back: the page draws a new chat view, and the first one is no longer the current one."""
     p.evaluate("() => { location.hash = '#settings'; }")
