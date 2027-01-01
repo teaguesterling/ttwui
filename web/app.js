@@ -23,10 +23,13 @@
       try {
         if (ns.ui.chatView && ns.ui.chatView.dispose) ns.ui.chatView.dispose();
       } finally {   // a disposer that throws must not leave the rest of this undone
-        try { if (ns.tools.chat && ns.tools.chat.forget) ns.tools.chat.forget(); }
+        try { if (ns.ui.settings && ns.ui.settings.dispose) ns.ui.settings.dispose(); }
         finally {
-          if (s) Object.keys(s).forEach(function (k) { delete s[k]; });
-          ns.app.session = undefined;
+          try { if (ns.tools.chat && ns.tools.chat.forget) ns.tools.chat.forget(); }
+          finally {
+            if (s) Object.keys(s).forEach(function (k) { delete s[k]; });
+            ns.app.session = undefined;
+          }
         }
       }
     }

@@ -6,6 +6,7 @@
   var THEME_NAMES = [['deepfield', 'Deep Field'], ['duck', 'Duck'], ['solarized', 'Solarized'], ['sepia', 'Sepia'], ['github', 'GitHub'], ['mono', 'Mono'], ['contrast', 'High contrast']];
   var MODES = [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
   var LOCK_MINUTES = [5, 15, 30, 60];
+  var disposers = [];   // one for each Change form that was opened: a lock runs them (abort the request, clear the typed key)
 
   // The words for a refused passphrase change. A message never holds a typed passphrase.
   function changeText(e) {
@@ -151,6 +152,8 @@
       var test = el('button', { class: 'btn', id: 'dc-test', type: 'button', text: 'Test connection' });
       var save = el('button', { class: 'btn p', id: 'dc-save', type: 'button', text: 'Save' });
       var cancel = el('button', { class: 'btn q', id: 'dc-cancel', type: 'button', text: 'Cancel' });
+      var ac = new AbortController();     // a lock aborts a test or a save that is waiting, and drops the typed key
+      disposers.push(function () { ac.abort(); key.value = ''; });
       var result = el('div', { id: 'dc-result', role: 'status', 'aria-live': 'polite', class: 'small' });
       var form = el('div', { class: 'note dev-form', css: { flexBasis: '100%', flexDirection: 'column', gap: '8px' } }, [
         el('label', { class: 'lbl', for: 'dc-address', text: 'Device address' }), addr,
@@ -180,7 +183,7 @@
           var d = await read();
           if (!(await reachable(d))) return;
           say('Testing the connection…');
-          await ns.ui.firstRun.testConnection(d.scheme, d.address, d.key);
+          await ns.ui.firstRun.testConnection(d.scheme, d.address, d.key, ac.signal);
           say('Connected. The device answered and accepted the key.');
         } catch (e) { say(ns.ui.firstRun.resultText(e), true); }
       });
@@ -189,7 +192,7 @@
           var d = await read();
           if (!(await reachable(d))) return;
           say('Testing the connection…');
-          await ns.ui.firstRun.testConnection(d.scheme, d.address, d.key);
+          await ns.ui.firstRun.testConnection(d.scheme, d.address, d.key, ac.signal);
           await st.backends.change({ id: b.id, name: b.name, kind: 'device', scheme: d.scheme, address: d.address, key: d.key });
           key.value = ''; d = null;
           await ctx.retighten();
@@ -209,5 +212,8 @@
     await drawDevices();
   }
 
-  g.settings = { render: render };
+  g.settings = { render: render, dispose: function () {
+    var list = disposers.splice(0, disposers.length);
+    list.forEach(function (d) { try { d(); } catch (e) { /* the others still run */ } });
+  } };
 })();

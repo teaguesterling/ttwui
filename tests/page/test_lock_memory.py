@@ -413,3 +413,66 @@ def test_the_heap_after_a_lock_with_the_device_locked_message_on_screen_holds_no
     p.wait_for_selector("#un-pass", timeout=20000)
     time.sleep(1.0)
     assert FAKE_KEY not in _heap_text(session), "a copy of the device key is in the heap after a lock with message 10 on screen"
+
+
+# CISO F13: a pending Test connection or Save in the Settings Change form holds the key that was typed. A lock aborts it and drops the value.
+NEW_KEY = "test-key-kitchen-7777"
+
+SPY_TEST = """() => {
+  const real = ttwui.ui.firstRun.testConnection;
+  window.__tc = { calls: 0, signal: null };
+  ttwui.ui.firstRun.testConnection = function (scheme, address, key, signal) {
+    window.__tc.calls++; window.__tc.signal = signal || null;
+    return real.apply(this, arguments);
+  };
+}"""
+
+
+def _pending_settings_test(session):
+    session.goto()
+    session.page.evaluate(SPY_TEST)
+    session.first_run()
+    p = session.page
+    held = []
+    p.route("**/v1/models", lambda route: held.append(route))      # the test request is held: it never answers
+    p.evaluate("() => { location.hash = '#settings'; }")
+    p.wait_for_selector("#settings .dev-change", timeout=20000)
+    p.click("#settings .dev-change")
+    p.fill("#dc-key", NEW_KEY)
+    p.click("#dc-test")
+    end = time.monotonic() + 20
+    while time.monotonic() < end and not held:
+        time.sleep(0.1)
+    assert held, "the test request was not sent"
+    return held
+
+
+def test_a_lock_aborts_a_pending_settings_test_in_both_browsers(session):
+    held = _pending_settings_test(session)
+    p = session.page
+    assert p.evaluate("window.__tc.signal !== null && window.__tc.signal.aborted === false")
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    assert p.evaluate("window.__tc.signal.aborted") is True, "the pending request was not aborted by the lock"
+    for r in held:
+        try:
+            r.abort()
+        except Exception:
+            pass
+
+
+def test_the_heap_after_a_lock_with_a_pending_settings_test_holds_no_copy_of_the_typed_key(chromium_session):
+    session = chromium_session
+    held = _pending_settings_test(session)
+    p = session.page
+    try:
+        p.evaluate("() => ttwui.app.session.lockNow()")
+        p.wait_for_selector("#un-pass", timeout=20000)
+        time.sleep(1.0)
+        assert NEW_KEY not in _heap_text(session), "the typed key is in the heap while the test request is still held after a lock"
+    finally:
+        for r in held:
+            try:
+                r.abort()
+            except Exception:
+                pass
