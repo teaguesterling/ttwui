@@ -79,3 +79,166 @@ def test_a_bad_allow_target_entry_is_refused_at_startup(bad, no_bind, capsys):
     assert M.main(["--port", "0", "--allow-target", bad]) == 2
     assert "--allow-target" in capsys.readouterr().err
     assert no_bind == []
+
+
+# ---- item 2: the request check -------------------------------------------------------------------------------
+import json
+from urllib.parse import quote
+
+from tests.py.conftest import OpenAllowlist
+from tests.stub_device import KEY, StubDevice
+
+
+def _same(listed, asked):
+    """True when a request for `asked` passes a list that holds `listed`: the two targets, parsed and normalised."""
+    return M.normalize_target(*M.parse_target(asked)) in M.parse_allow_targets([listed])
+
+
+SAME = {
+    "host-case": ("http://kitchen", "http://KITCHEN"),
+    "list-case": ("http://KiTcHeN", "http://kitchen"),
+    "default-port-http": ("http://kitchen", "http://kitchen:80"),
+    "default-port-http-listed": ("http://kitchen:80", "http://kitchen"),
+    "default-port-https": ("https://kitchen", "https://kitchen:443"),
+    "trailing-dot": ("http://kitchen", "http://kitchen."),
+    "trailing-dot-listed": ("http://kitchen.", "http://kitchen"),
+    "ipv4": ("http://192.0.2.7:8080", "http://192.0.2.7:8080"),
+    "ipv6-brackets": ("http://[::1]:8080", "http://[::1]:8080"),
+    "ipv6-long-form": ("http://[::1]:8080", "http://[0:0:0:0:0:0:0:1]:8080"),
+    "ipv6-case": ("http://[2001:db8::a]", "http://[2001:DB8::A]"),
+}
+
+DIFFERENT = {
+    "prefix-host": ("http://kitchen", "http://kitchen2"),
+    "prefix-domain": ("http://kitchen", "http://kitchen.example"),
+    "suffix-host": ("http://kitchen", "http://xkitchen"),
+    "suffix-domain": ("http://kitchen", "http://evil.kitchen"),
+    "prefix-ip": ("http://192.0.2.7", "http://192.0.2.70"),
+    "prefix-ip-port": ("http://192.0.2.7:80", "http://192.0.2.7:8080"),
+    "other-port": ("http://kitchen:8080", "http://kitchen:8081"),
+    "port-vs-default": ("http://kitchen", "http://kitchen:8080"),
+    "other-scheme": ("http://kitchen", "https://kitchen"),
+    "other-scheme-same-port": ("http://kitchen:443", "https://kitchen:443"),
+    "two-trailing-dots": ("http://kitchen", "http://kitchen.."),
+    "ipv6-other": ("http://[::1]", "http://[::2]"),
+    "ipv6-vs-ipv4": ("http://[::1]", "http://127.0.0.1"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(SAME))
+def test_these_targets_are_the_same_target(name):
+    assert _same(*SAME[name])
+
+
+@pytest.mark.parametrize("name", sorted(DIFFERENT))
+def test_these_targets_are_not_the_same_target(name):
+    assert not _same(*DIFFERENT[name])
+
+
+@pytest.fixture
+def other():
+    s = StubDevice()
+    s.addr = s.start()
+    try:
+        yield s
+    finally:
+        s.stop()
+
+
+def _proxy(serve, target, path="/v1/models", key=True):
+    h = {"X-Ttwui-Target": target}
+    if key:
+        h["X-Ttwui-Device-Auth"] = "Bearer " + KEY
+    return serve.request("GET", "/proxy/kitchen" + path, h)
+
+
+def _refused_403(st, body, target):
+    assert st == 403 and json.loads(body) == {"error": "target_not_allowed"}
+    assert target.encode() not in body      # the answer does not echo the value
+
+
+def test_a_target_outside_the_list_gets_403_and_no_outbound_request(start_serve, stub, other):
+    s = start_serve(allow_targets=["http://" + other.addr])
+    target = "http://" + stub.addr
+    st, _, body = _proxy(s, target)
+    _refused_403(st, body, target)
+    assert stub.requests == [] and other.requests == []
+
+
+def test_a_target_in_the_list_is_relayed(start_serve, stub):
+    s = start_serve(allow_targets=["http://" + stub.addr])
+    st, _, body = _proxy(s, "http://" + stub.addr)
+    assert st == 200 and json.loads(body)["object"] == "list"
+    assert len(stub.requests) == 1
+
+
+def test_the_list_holds_more_than_one_target(start_serve, stub, other):
+    s = start_serve(allow_targets=["http://" + other.addr, "http://" + stub.addr])
+    assert _proxy(s, "http://" + stub.addr)[0] == 200 and _proxy(s, "http://" + other.addr)[0] == 200
+
+
+def test_the_list_applies_on_a_loopback_listen_when_it_is_given(start_serve, stub):
+    # start_serve listens on 127.0.0.1: a given list is enforced there too
+    s = start_serve(allow_targets=["http://192.0.2.7"])
+    st, _, body = _proxy(s, "http://" + stub.addr)
+    assert st == 403 and stub.requests == []
+
+
+def test_no_list_keeps_today_behaviour(start_serve, stub):
+    s = start_serve()
+    assert _proxy(s, "http://" + stub.addr)[0] == 200
+
+
+def test_host_case_does_not_change_the_answer(start_serve, stub):
+    port = stub.addr.split(":")[1]
+    s = start_serve(allow_targets=["http://localhost:" + port])
+    assert _proxy(s, "http://LOCALHOST:" + port)[0] == 200
+    assert len(stub.requests) == 1
+
+
+def test_a_longer_or_shorter_host_is_not_the_listed_host(start_serve, stub):
+    port = stub.addr.split(":")[1]
+    s = start_serve(allow_targets=["http://127.0.0.1:" + port])
+    for t in ("http://127.0.0.10:" + port, "http://127.0.0.1.example:" + port, "http://1127.0.0.1:" + port):
+        assert _proxy(s, t)[0] == 403
+    assert stub.requests == []
+
+
+def test_a_port_prefix_is_not_the_listed_port(start_serve, stub):
+    port = stub.addr.split(":")[1]
+    s = start_serve(allow_targets=["http://127.0.0.1:" + port])
+    assert _proxy(s, "http://127.0.0.1:" + port + "0")[0] in (400, 403)   # 400 when it passes 65535
+    assert _proxy(s, "http://127.0.0.1:" + port[:-1])[0] == 403
+    assert stub.requests == []
+
+
+@pytest.mark.parametrize("target", ["http://user@127.0.0.1:1", "http://127.0.0.1:1@192.0.2.7",
+                                    "http://192.0.2.7@127.0.0.1:1", "http://user:pw@192.0.2.7"])
+def test_a_target_with_user_info_is_refused_and_nothing_is_sent(start_serve, stub, target):
+    s = start_serve(allow_targets=["http://192.0.2.7", "http://127.0.0.1:1"])
+    st, _, body = _proxy(s, target)
+    assert st == 400 and json.loads(body)["error"] == "bad_target"   # it never reaches the list
+    assert stub.requests == []
+
+
+def test_a_redirect_to_a_listed_target_is_still_refused(start_serve, stub, other):
+    s = start_serve(allow_targets=["http://" + stub.addr, "http://" + other.addr], allowlist=OpenAllowlist())
+    to = "http://%s/x" % other.addr
+    st, _, body = _proxy(s, "http://" + stub.addr, "/__test/redirect?to=" + quote(to, safe=""))
+    assert st == 502 and json.loads(body) == {"error": "redirect_refused"}
+    assert other.requests == []
+
+
+def test_a_redirect_to_a_target_outside_the_list_is_refused(start_serve, stub, other):
+    s = start_serve(allow_targets=["http://" + stub.addr], allowlist=OpenAllowlist())
+    to = "http://%s/x" % other.addr
+    st, _, body = _proxy(s, "http://" + stub.addr, "/__test/redirect?to=" + quote(to, safe=""))
+    assert st == 502 and json.loads(body) == {"error": "redirect_refused"}
+    assert other.requests == [] and len(stub.requests) == 1
+
+
+def test_the_target_check_comes_before_the_request_body_is_read(start_serve, stub):
+    s = start_serve(allow_targets=["http://192.0.2.7"])
+    h = {"X-Ttwui-Target": "http://" + stub.addr, "Content-Length": "5"}
+    st, _, body = s.request("POST", "/proxy/kitchen/v1/chat/completions", h, b"{}")
+    assert st == 403 and stub.requests == []

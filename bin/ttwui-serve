@@ -387,6 +387,10 @@ def make_handler():
                 scheme, host, port = parse_target(self.headers.get("X-Ttwui-Target"))
             except BadTarget as e:
                 return self._json(400, {"error": "bad_target", "reason": str(e)})
+            # the operator list (--allow-target): the whole normalised target must be in it, before any other work
+            if self.server.allow_targets is not None and \
+                    normalize_target(scheme, host, port) not in self.server.allow_targets:
+                return self._json(403, {"error": "target_not_allowed"})
             if not self.server.allowlist.allows(self.command, upstream_path):
                 return self._json(403, {"error": "path_not_allowed"})
             raw_length = self.headers.get("Content-Length")
