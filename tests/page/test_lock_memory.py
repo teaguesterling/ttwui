@@ -54,7 +54,7 @@ def _wait_count(p, selector, n, timeout=30.0):
     while time.monotonic() < end:
         if p.locator(selector).count() >= n:
             return
-        time.sleep(0.1)
+        p.wait_for_timeout(100)
     raise AssertionError("%s: wanted %d" % (selector, n))
 
 
@@ -70,9 +70,7 @@ def _typed_with_record_off_then_locked(session):
     p.fill("#chat-input", TYPED)
     p.click("#chat-send")
     _wait_count(p, '.rec[data-kind="answer"]', 1)
-    end = time.monotonic() + 30
-    while time.monotonic() < end and p.locator("#chat-stop").count():
-        time.sleep(0.05)
+    p.wait_for_selector("#chat-stop", state="detached", timeout=30000)
     assert TYPED in p.inner_text("#thread")
     # Before the lock the walk must find both (so an empty result after the lock means something).
     p.evaluate(TAKE_ROOTS)
@@ -206,7 +204,7 @@ def test_the_text_of_a_not_recorded_answer_stays_gone_after_the_stream_ends_that
         p.wait_for_selector("#un-pass", timeout=20000)
     finally:
         session.stub.release_slow()
-    time.sleep(2.0)                                           # the aborted run ends and yields its last events
+    p.wait_for_timeout(2000)                                           # the aborted run ends and yields its last events
     after = _heap_text(session)
     assert TYPED not in after, "the text came back into the heap after the stream ended"
 
@@ -258,7 +256,7 @@ def test_the_heap_after_a_lock_with_the_confirm_sheet_open_holds_no_key_and_no_t
     assert FAKE_KEY in before and TYPED in before, "the heap cannot see the key and the text while the sheet waits: the check would prove nothing"
     p.evaluate("() => ttwui.app.session.lockNow()")
     p.wait_for_selector("#un-pass", timeout=20000)
-    time.sleep(1.0)
+    p.wait_for_timeout(1000)
     after = _heap_text(session)
     assert FAKE_KEY not in after, "a copy of the device key is in the heap after a lock with the sheet open"
     assert TYPED not in after, "a copy of the typed text is in the heap after a lock with the sheet open"
@@ -275,7 +273,7 @@ def test_the_heap_after_a_visit_to_settings_and_a_lock_holds_no_copy_of_the_key(
     p.wait_for_selector("#settings .dev-change", timeout=20000)
     p.evaluate("() => ttwui.app.session.lockNow()")
     p.wait_for_selector("#un-pass", timeout=20000)
-    time.sleep(1.0)
+    p.wait_for_timeout(1000)
     assert FAKE_KEY not in _heap_text(session), "a copy of the device key is in the heap after a visit to Settings and a lock"
 
 
@@ -292,7 +290,7 @@ def test_the_heap_after_a_visit_to_every_area_the_devices_menu_and_the_options_s
     for area in ("tools", "status", "manage", "settings", "chat"):
         p.evaluate("(a) => { location.hash = '#' + a; }", area)
         p.wait_for_selector("#area", timeout=20000)
-        time.sleep(0.5)
+        p.wait_for_timeout(500)
     p.click("#top-devices")
     p.wait_for_selector("#devices-sheet", timeout=20000)
     p.click("#top-devices")                                    # closes it
@@ -302,7 +300,7 @@ def test_the_heap_after_a_visit_to_every_area_the_devices_menu_and_the_options_s
     p.wait_for_selector("#err-unlock", timeout=30000)
     p.evaluate("() => ttwui.app.session.lockNow()")
     p.wait_for_selector("#un-pass", timeout=20000)
-    time.sleep(1.0)
+    p.wait_for_timeout(1000)
     assert FAKE_KEY not in _heap_text(session), "a copy of the device key is in the heap after the areas were visited and a lock"
 
 
@@ -332,7 +330,7 @@ def test_the_heap_after_leaving_the_chat_with_the_sheet_open_and_a_lock_holds_no
     _away_and_back(p)
     p.evaluate("() => ttwui.app.session.lockNow()")
     p.wait_for_selector("#un-pass", timeout=20000)
-    time.sleep(1.0)
+    p.wait_for_timeout(1000)
     after = _heap_text(session)
     assert FAKE_KEY not in after and TYPED not in after
 
@@ -411,7 +409,7 @@ def test_the_heap_after_a_lock_with_the_device_locked_message_on_screen_holds_no
     p = session.page
     p.evaluate("() => ttwui.app.session.lockNow()")
     p.wait_for_selector("#un-pass", timeout=20000)
-    time.sleep(1.0)
+    p.wait_for_timeout(1000)
     assert FAKE_KEY not in _heap_text(session), "a copy of the device key is in the heap after a lock with message 10 on screen"
 
 
@@ -442,7 +440,7 @@ def _pending_settings_test(session):
     p.click("#dc-test")
     end = time.monotonic() + 20
     while time.monotonic() < end and not held:
-        time.sleep(0.1)
+        p.wait_for_timeout(100)
     assert held, "the test request was not sent"
     return held
 
@@ -468,7 +466,7 @@ def test_the_heap_after_a_lock_with_a_pending_settings_test_holds_no_copy_of_the
     try:
         p.evaluate("() => ttwui.app.session.lockNow()")
         p.wait_for_selector("#un-pass", timeout=20000)
-        time.sleep(1.0)
+        p.wait_for_timeout(1000)
         assert NEW_KEY not in _heap_text(session), "the typed key is in the heap while the test request is still held after a lock"
     finally:
         for r in held:
