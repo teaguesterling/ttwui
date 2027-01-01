@@ -26,7 +26,7 @@ def _wait_note(page, number, timeout=20.0):
         loc = page.locator('#force-box [data-error="%s"]' % number)
         if loc.count():
             return loc.first.inner_text()
-        time.sleep(0.1)
+        page.wait_for_timeout(100)
     raise AssertionError("message %s did not show; the box holds %r" % (number, page.inner_text("#force-box")))
 
 
@@ -182,7 +182,7 @@ def _locked_round(session, other):
     session.page.click("#force-box #err-unlock")
     end = time.monotonic() + 30
     while time.monotonic() < end and not session.page.evaluate("window.__force.answeredAfterRetry"):
-        time.sleep(0.1)
+        session.page.wait_for_timeout(100)
     assert session.page.evaluate("window.__force.answeredAfterRetry") is True, session.page.evaluate("window.__force")
     assert session.stub.locked is False
     return other_before
@@ -213,7 +213,7 @@ def test_a_device_name_or_model_id_with_markup_is_shown_as_text(session):
       const bad = '<img src=x onerror="window.__xss=1">';
       for (const id of [1, 3, 4, 5, 7, 8, 10]) ttwui.ui.errors.render(box, id, { device: bad, model: bad, unloaded: bad, limit: 10, next: 40, on: { retry() {}, unlock() {}, reload() {}, continue() {}, limit() {} } });
     }""")
-    time.sleep(0.3)
+    session.page.wait_for_timeout(300)
     assert session.page.locator("#markup-box img").count() == 0
     assert session.page.evaluate("window.__xss") is None
     assert "<img" in session.page.inner_text("#markup-box")
@@ -246,8 +246,8 @@ def test_the_unlock_of_device_a_carries_the_key_of_a_and_no_other(session, more_
     session.page.click("#force-box #err-unlock")
     end = time.monotonic() + 30
     while time.monotonic() < end and not session.stub.unlock_keys:
-        time.sleep(0.1)
-    time.sleep(0.5)
+        session.page.wait_for_timeout(100)
+    session.page.wait_for_timeout(500)
     assert session.stub.unlock_keys == [FAKE_KEY], "device A got a key that is not its own"
     assert other.unlock_keys == [] and other.requests == [] or not any("/account/" in r["path"] for r in other.requests)
     assert session.stub.locked is False and other.locked is True
@@ -271,8 +271,8 @@ def test_a_redirect_from_the_unlock_route_does_not_carry_the_key_to_another_devi
     session.page.click("#force-box #err-unlock")
     end = time.monotonic() + 30
     while time.monotonic() < end and not session.stub.unlock_keys:
-        time.sleep(0.1)
-    time.sleep(1.0)
+        session.page.wait_for_timeout(100)
+    session.page.wait_for_timeout(1000)
     assert session.stub.unlock_keys == [FAKE_KEY]
     assert other.unlock_keys == [], "the key reached another device through a redirect"
     assert other.locked is True

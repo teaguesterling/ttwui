@@ -6,7 +6,6 @@
 
 The measures are Playwright's own calls (bounding boxes, computed style). Nothing is downloaded.
 """
-import time
 
 import pytest
 
@@ -106,7 +105,7 @@ def test_every_screen_meets_the_hit_area_focus_and_name_rules(sized):
     p.fill("#un-pass", PASSPHRASE)
     p.click("#un-go")
     _wait(p, "#thread")
-    time.sleep(0.5)
+    p.wait_for_timeout(500)
     check("Chat thread")
     p.click("#chat-options")
     _wait(p, "#opt-model")
@@ -136,7 +135,7 @@ def test_every_screen_meets_the_hit_area_focus_and_name_rules(sized):
     check("Errors (cut answer)", '.rec [data-error="4"]')
     p.evaluate("() => { location.hash = '#settings'; }")
     _wait(p, "#set-lock-now")
-    time.sleep(0.5)
+    p.wait_for_timeout(500)
     check("Settings", "#area")
     # the forms that open from Settings: the passphrase change, a device's Change and its Remove
     p.click("#set-pass-open")
