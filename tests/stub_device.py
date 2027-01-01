@@ -28,7 +28,7 @@ KEY = "test-key-kitchen-0000"
 TURBO = "Qwen/Qwen3.6-35B-A3B-Turbo"
 GEMMA = "google/gemma-4-26B-A4B-it"
 MODELS = [TURBO, GEMMA, "big/model-x", "cut/model", "empty/model", "trunc/model", "err/model",
-          "slow/model", "stall/model", "busy/model", "drop/model", "noload/model", "think/fixed"]
+          "slow/model", "stall/model", "busy/model", "drop/model", "noload/model", "think/fixed", "markup/model"]
 RUNNING = [TURBO]
 EXPOSE = ("x-tiiny-trace-id, x-request-id, request-id, x-token-usage, Content-Disposition, "
           "X-Content-SHA256, Retry-After")
@@ -264,6 +264,12 @@ class StubDevice:
 
                 if model == "empty/model":   # reasoning only, no content (source: Device.ask)
                     ev({"reasoning_content": "thinking only"})
+                    ev({}, "stop")
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush()
+                    return
+                if model == "markup/model":   # an answer that holds markup and control characters: the page must show it as text
+                    ev({"content": '<img src=x onerror="window.__xss=1"> <b>bold</b> a\u202eb\x1bc'})
                     ev({}, "stop")
                     self.wfile.write(b"data: [DONE]\n\n")
                     self.wfile.flush()

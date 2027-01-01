@@ -68,6 +68,10 @@
       function paint() {
         var area = areaFromHash();
         var main = ns.ui.shell.render(root, { area: area, onDevices: function () { toggleDevices(main); } });
+        if (area === 'chat') {
+          ns.ui.chatView.render(main, { session: session })
+            .catch(function () { main.appendChild(ns.ui.shell.el('p', { id: 'chat-error', class: 'bad', text: 'The chat could not be shown.' })); });
+        }
         if (area === 'settings') {
           ns.ui.settings.render(main, { session: session, root: root, rearm: function () { lockLater(st); }, lockNow: session.lockNow, retighten: session.retighten })
             .catch(function () { main.appendChild(ns.ui.shell.el('p', { id: 'settings-error', class: 'bad', text: 'Settings could not be shown.' })); });
@@ -78,7 +82,7 @@
         if (open) { open.remove(); return; }
         var host = ns.ui.shell.el('section', { id: 'devices-sheet', 'aria-label': 'Devices' });
         main.insertBefore(host, main.firstChild);
-        ns.ui.devicesMenu.render(host, { session: session, onClose: function () { host.remove(); } })
+        ns.ui.devicesMenu.render(host, { session: session, onClose: function () { host.remove(); if (ns.ui.chatView.refresh) ns.ui.chatView.refresh(); } })
           .catch(function () { host.appendChild(ns.ui.shell.el('p', { class: 'bad', text: 'The devices could not be listed.' })); });
       }
       paint();

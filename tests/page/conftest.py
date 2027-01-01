@@ -78,8 +78,8 @@ def combo(request, browsers, file_url, http_url, serve_url):
 
 
 class Session:
-    def __init__(self, browser, name, origin, url, stub):
-        self.ctx = browser.new_context()
+    def __init__(self, browser, name, origin, url, stub, **context_options):
+        self.ctx = browser.new_context(**context_options)
         self.page = self.ctx.new_page()
         self.name, self.origin, self.url, self.stub = name, origin, url, stub
         self.console = []

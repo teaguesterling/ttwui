@@ -43,7 +43,7 @@
     return el('div', { class: 'top' }, kids);
   }
 
-  // The signed-in shell: top bar with four areas. An area that is not built shows "Not built yet."
+  // The signed-in shell: top bar with four areas. An area that is not built shows "Not built yet." Chat and Settings are drawn by their views.
   function render(root, ctx) {
     ctx = ctx || {};
     var area = ctx.area || 'chat';
@@ -53,8 +53,7 @@
     if (area === 'settings') {
       // the view is drawn into main by the caller
     } else if (area === 'chat') {
-      main.appendChild(el('h1', { text: 'New thread', css: { fontSize: '20px' } }));
-      main.appendChild(el('p', { id: 'thread', class: 'mute', text: 'No messages yet.' }));
+      // the view is drawn into main by the caller (ui/chat-view.js)
     } else {
       main.appendChild(el('p', { id: 'not-built', text: 'Not built yet.' }));
     }

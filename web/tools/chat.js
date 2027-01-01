@@ -109,7 +109,7 @@
       var failure = null;
       try {
         var sctx = Object.assign({}, ctx, { signal: ac.signal });
-        var sparams = Object.assign({}, options, { onModel: function (m) { active.model = m; } });
+        var sparams = Object.assign({}, options, { onModel: function (m) { active.model = m; }, onProgress: p.onProgress });   // onProgress: the view's load progress
         for await (var ev of ns.tools.streamChat.streamChat(messages, sparams, sctx)) {
           yield ev;
           if (ev.type !== 'done') continue;

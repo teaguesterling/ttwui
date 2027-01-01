@@ -347,3 +347,12 @@ test('the stored answer is clean: a<U+202E>b<ESC>c\\nd\\te is stored as abc\\nd\
   await run(t, { prompt: 'second', thread: 't1' }, ctx);
   assert.deepEqual(messagesSent(dev), ['user:first', 'assistant:abc\nd\te', 'user:second']);
 });
+
+// ---- Task 25: the view gets the load progress through run ----
+
+test('params.onProgress reaches the load of a model that is not loaded', async () => {
+  const { t, ctx } = setup({ running: [TURBO] });
+  const seen = [];
+  await run(t, { prompt: 'hi', thread: 't1', model: GEMMA, onProgress: (p) => seen.push(p) }, ctx);
+  assert.ok(seen.length >= 1 && seen[0].status === 'loading', JSON.stringify(seen));
+});
