@@ -9,11 +9,13 @@ import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-# Files that may name what the scan looks for: this plan (its Global Constraints name the two forbidden script names and the
-# header), and the copied utote files with their notices (they carry the names of the authors of utote).
+# Files that may name what the scan looks for, and why each is there:
+#   the plan: its Global Constraints name the two forbidden script names and the header;
+#   web/state/blocklist.js: the copied word list holds a word that is also a personal name;
+#   web/state/LICENSE-utote, NOTICE-*: the copied licence and notices carry the names of the authors.
+# Every other file under web/state/ (store.js is ttwui's own, and a new file is ttwui's too) is scanned like the rest.
 PLAN = "docs/superpowers/plans/2026-12-30-ttwui-phase1.md"
-THIRD_PARTY = ("web/state/",)
-PIN_TEST = "tests/py/test_state_pin.py"
+THIRD_PARTY = ("web/state/blocklist.js", "web/state/LICENSE-utote", "web/state/NOTICE-utote.md", "web/state/NOTICE-blocklist.md")
 
 # (label, pattern). Words are spelled with a character class for one letter, so this file does not match itself.
 WORDS = [
@@ -52,7 +54,7 @@ def problems(root):
             text = (root / name).read_text(encoding="utf-8")
         except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
             continue                                    # a picture or another binary file
-        third_party = name.startswith(THIRD_PARTY) or name == PIN_TEST
+        third_party = name in THIRD_PARTY
         for n, line in enumerate(text.splitlines(), 1):
             if name != PLAN:
                 if CALLER_HEADER.search(line):
@@ -99,6 +101,10 @@ PLANTS = [
     ("notes.md", "run srun -p " + "bat" + "ch x", "a cluster partition flag"),
     ("notes.md", "at /" + "home" + "/someone/x", "a home path"),
     ("notes.md", "link claude" + ".ai/code/abc", "a session link"),
+    ("web/state/store.js", "// ask " + "Tea" + "gue", "a personal name"),                  # ttwui's own file under web/state/
+    ("web/state/new.js", "// the box " + "snap" + "e", "a host name"),
+    ("tests/py/test_state_pin.py", "# the box " + "snap" + "e", "a host name"),
+    ("docs/superpowers/plans/other.md", "the box " + "snap" + "e", "a host name"),          # only the one plan is exempt
     ("web/a.js", "var a = '10" + ".1.2.3';", "a private address"),
     ("web/a.js", "var a = '192.168." + "0.9';", "a private address"),
     ("notes.md", "the box is at 192.168." + "1.5.", "a private address"),          # a full stop ends the sentence
@@ -130,6 +136,7 @@ def test_the_allowed_forms_pass(tmp_path):
         ("web/a.js", "var a = '127.0.0.1'; var b = '192.0.2.7'; var c = 'http://localhost:8080';"),
         ("notes.md", "curl -H 'Authorization: Bearer test-key-kitchen-0000' x"),
         ("notes.md", "curl -H 'Authorization: Bearer <your key>' x"),
+        ("web/state/blocklist.js", "  \"" + "ster" + "ling\","),                           # the copied word list
         ("web/state/src/x.js", "export const a = 1; // the unedited utote copy"),
         ("notes.md", "version 10.1.2.3.4 of it; 1.2.3.4.5"),                      # five numbers are a version, not an address
         ("web/a.js", "var importance = 1; // the export of data is later"),
