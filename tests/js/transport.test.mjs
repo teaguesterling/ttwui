@@ -470,3 +470,14 @@ test('the headers of a call are the caller\'s and Content-Type, plus the one key
     }
   }
 });
+
+// CISO F6: a request carries the device key (header or body). A redirect would send both on to another address.
+test('every request is sent with redirect "error", so a 307 or 308 cannot carry the key to another address', async () => {
+  for (const [cfg, path] of [[DIRECT, '/models'], [SERVE, '/models']]) {
+    const f = fakeFetch();
+    await mk(cfg, f).send({ id: 'kitchen' }, { base: 'v1', method: 'GET', path });
+    await mk(cfg, f).send({ id: 'kitchen' }, { base: 'mgmt', method: 'POST', path: '/account/unlock_with_auth_key', body: { auth_key: KEY } });
+    assert.equal(f.calls.length, 2);
+    for (const c of f.calls) assert.equal(c.init.redirect, 'error', c.url);
+  }
+});

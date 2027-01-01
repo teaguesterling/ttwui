@@ -335,3 +335,37 @@ test('a view that stops reading early (return) still gets the user record saved 
     assert.equal(th.records[0].text, 'hi');
   }
 });
+
+// ---- the answer-text rule (PR 11 review F2): the stored record, the screen and the next request get clean text ----
+
+test('the stored answer is clean: a<U+202E>b<ESC>c\\nd\\te is stored as abc\\nd\\te, and the next request sends that — source: answerText', async () => {
+  const { t, ctx, threads, dev } = setup({ chat: [piece('a\u202eb'), piece('\u001bc\nd\te'), finish('stop'), DONE] });
+  const events = await run(t, { prompt: 'first', thread: 't1' }, ctx);
+  assert.equal(events.filter((e) => e.type === 'record').at(-1).record.text, 'abc\nd\te');
+  assert.equal(threads.map.get('t1').records.at(-1).text, 'abc\nd\te');
+  assert.ok(!JSON.stringify([...threads.map.values()]).includes('\u202e'));
+  await run(t, { prompt: 'second', thread: 't1' }, ctx);
+  assert.deepEqual(messagesSent(dev), ['user:first', 'assistant:abc\nd\te', 'user:second']);
+});
+
+// ---- Task 25: the view gets the load progress through run ----
+
+test('params.onProgress reaches the load of a model that is not loaded', async () => {
+  const { t, ctx } = setup({ running: [TURBO] });
+  const seen = [];
+  await run(t, { prompt: 'hi', thread: 't1', model: GEMMA, onProgress: (p) => seen.push(p) }, ctx);
+  assert.ok(seen.length >= 1 && seen[0].status === 'loading', JSON.stringify(seen));
+});
+
+// CISO F2: the text of a stream error event is the device's text. It is stored, so it gets the same cut as an answer.
+test('the text of a stream error event is stored without a page key and without control or bidi characters', async () => {
+  const evil = 'crashed ' + KEY + ' a\u202eb\u001bc';
+  const { t, ctx, threads } = setup({ chat: [piece('Hel'), 'event: error\ndata: ' + JSON.stringify({ error: { message: evil } }) + '\n\n'] }, { environ: { KITCHEN_KEY: KEY } });
+  await assert.rejects(async () => { for await (const ev of t.tools.chat.run({ prompt: 'hi', thread: 't1' }, ctx)) void ev; }, (e) => e.code === 'stream');
+  const rec = threads.map.get('t1').records[1];
+  assert.equal(rec.kind, 'error');
+  assert.ok(!rec.text.includes(KEY), rec.text);
+  assert.ok(!/[\u202e\u001b]/.test(rec.text), JSON.stringify(rec.text));
+  assert.match(rec.text, /crashed/);
+  assert.ok(!JSON.stringify(threads.puts).includes(KEY), 'the key is in no put');
+});

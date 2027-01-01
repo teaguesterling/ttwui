@@ -40,11 +40,26 @@
         state: st,
         choice: 'best',
         transport: ns.backends.transport.makeTransport({ getBackend: function (id) { return st.backends.get(id); } }),
-        // The tool context for one saved device (what Task 25 hands to chat.run).
+        // The tool context for one saved device (what the chat view hands to chat.run). It adds, for the tools:
+        //   settings  the store's settings (askBeforeModelChange), roles (the role to model map), threads,
+        //   environ   every saved device's key under its name (KITCHEN_KEY), so the scrub rule cuts a key typed into a prompt.
+        // The view adds confirm and signal. No key accessor is here: only the unlock button adds one (ui/errors.js, unlockDevice).
         ctxFor: async function (id) {
           var b = await st.backends.get(id);
           if (!b) throw Object.assign(new Error('no such device'), { code: 'unknown-backend' });
-          return { backend: { id: b.id }, transport: session.transport, threads: st.threads };
+          var environ = {};
+          // Two ids can give one name (my-dev, my_dev, MY-DEV). A name that is taken gets _2, _3, ... so no key is dropped.
+          (await st.backends.list()).forEach(function (d) {
+            var base = String(d.id).toUpperCase().replace(/[^A-Z0-9]+/g, '_'), name = base + '_KEY', n = 1;
+            while (Object.prototype.hasOwnProperty.call(environ, name)) name = base + '_' + (++n) + '_KEY';
+            environ[name] = d.key;
+          });
+          var roles = {};
+          (await st.roles.list()).forEach(function (r) { roles[r.role] = r.model; });
+          return {
+            backend: { id: b.id, name: b.name || b.id }, backendInfo: { scheme: b.scheme, address: b.address },
+            transport: session.transport, threads: st.threads, settings: st.settings, roles: roles, environ: environ,
+          };
         },
         // Add, change and remove each tighten again, from meta/origins only: a removed origin is blocked at once.
         retighten: async function () { ns.csp.tighten((await st.origins()) || []); },
@@ -58,6 +73,10 @@
       function paint() {
         var area = areaFromHash();
         var main = ns.ui.shell.render(root, { area: area, onDevices: function () { toggleDevices(main); } });
+        if (area === 'chat') {
+          ns.ui.chatView.render(main, { session: session })
+            .catch(function () { main.appendChild(ns.ui.shell.el('p', { id: 'chat-error', class: 'bad', text: 'The chat could not be shown.' })); });
+        }
         if (area === 'settings') {
           ns.ui.settings.render(main, { session: session, root: root, rearm: function () { lockLater(st); }, lockNow: session.lockNow, retighten: session.retighten })
             .catch(function () { main.appendChild(ns.ui.shell.el('p', { id: 'settings-error', class: 'bad', text: 'Settings could not be shown.' })); });
@@ -68,7 +87,7 @@
         if (open) { open.remove(); return; }
         var host = ns.ui.shell.el('section', { id: 'devices-sheet', 'aria-label': 'Devices' });
         main.insertBefore(host, main.firstChild);
-        ns.ui.devicesMenu.render(host, { session: session, onClose: function () { host.remove(); } })
+        ns.ui.devicesMenu.render(host, { session: session, onClose: function () { host.remove(); if (ns.ui.chatView.refresh) ns.ui.chatView.refresh(); } })
           .catch(function () { host.appendChild(ns.ui.shell.el('p', { class: 'bad', text: 'The devices could not be listed.' })); });
       }
       paint();

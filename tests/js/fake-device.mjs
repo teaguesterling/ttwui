@@ -1,7 +1,7 @@
 // Test helper (not a test): a device behind a fake transport, with the shapes of tests/stub_device.py.
 import { loadScripts } from './load.mjs';
 
-export const FILES = ['data.js', 'rules/answer-cut.js', 'rules/load-before-use.js', 'rules/printable.js', 'rules/resolve-model.js',
+export const FILES = ['data.js', 'rules/answer-cut.js', 'rules/load-before-use.js', 'rules/printable.js', 'rules/answer-text.js', 'rules/resolve-model.js',
   'rules/scrub.js', 'rules/think-fast.js', 'backends/sse.js', 'backends/device.js', 'tools/models.js',
   'tools/ensure-loaded.js', 'tools/stream-chat.js'];
 export const KEY = 'test-key-kitchen-0000';

@@ -106,10 +106,12 @@
         var choice = isObj(obj) && Array.isArray(obj.choices) ? obj.choices[0] : null;
         if (!isObj(choice)) continue;
         var delta = isObj(choice.delta) ? choice.delta : (isObj(choice.message) ? choice.message : {});
-        if (typeof delta.reasoning_content === 'string') thinking += delta.reasoning_content;
-        if (typeof delta.content === 'string' && delta.content) {
-          text += delta.content;
-          yield { type: 'piece', text: delta.content };
+        // Device text reaches the screen, the clipboard, the store and the next request only through answerText (PR 11 F2).
+        if (typeof delta.reasoning_content === 'string') thinking += rules.answerText(delta.reasoning_content);
+        var clean = typeof delta.content === 'string' ? rules.answerText(delta.content) : '';
+        if (clean) {
+          text += clean;
+          yield { type: 'piece', text: clean };
         }
         if (choice.finish_reason) finishReason = choice.finish_reason;
       }

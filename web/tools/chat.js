@@ -109,7 +109,7 @@
       var failure = null;
       try {
         var sctx = Object.assign({}, ctx, { signal: ac.signal });
-        var sparams = Object.assign({}, options, { onModel: function (m) { active.model = m; } });
+        var sparams = Object.assign({}, options, { onModel: function (m) { active.model = m; }, onProgress: p.onProgress });   // onProgress: the view's load progress
         for await (var ev of ns.tools.streamChat.streamChat(messages, sparams, sctx)) {
           yield ev;
           if (ev.type !== 'done') continue;
@@ -125,7 +125,9 @@
         if (device && ACTIVE[device] === active) delete ACTIVE[device];
       }
       if (failure && failure.code !== 'declined' && failure.code !== 'aborted') {
-        yield { type: 'record', record: add('error', failure.message, active.model, { code: failure.code || 'error' }) };
+        // The message can hold a device's text (a stream error event): it is cleaned and scrubbed like an answer before it is stored.
+        var failText = rules.scrub(rules.answerText(failure.message), ctx.environ || {}).text;
+        yield { type: 'record', record: add('error', failText, active.model, { code: failure.code || 'error' }) };
       }
       await save();
       saved = true;

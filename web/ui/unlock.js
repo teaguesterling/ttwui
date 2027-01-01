@@ -54,9 +54,7 @@
         if (e && e.code === 'origins-missing') {
           show('The list of saved device addresses is missing or damaged, so ttwui will not call any device. Erase everything and add the devices again.', 'origins-error');
         } else {
-          show(e && e.code === 'wrong-passphrase'
-            ? 'That passphrase did not open your keys. Check Caps Lock and the keyboard language, then try again.'
-            : 'The keys could not be opened.');
+          show(e && e.code === 'wrong-passphrase' ? ns.ui.errors.plain(6) : 'The keys could not be opened.');   // message 6 of the Errors screen
         }
       }
     }

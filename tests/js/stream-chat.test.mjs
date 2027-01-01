@@ -340,6 +340,19 @@ test('the eviction notice reaches confirm — source: _no_room_notice', async ()
   assert.equal(asked[0], 'no room beside the loaded models: big/model-x needs 0.6% of the NPU, so the device will unload ' + GEMMA + ' (?%)');
 });
 
+test('confirm also gets what the Confirm a load sheet shows: the model, the device, and the model that will be unloaded (Task 24)', async () => {
+  const asked = [];
+  const { t, ctx } = ctxOf(device(), { confirm: async (m, info) => { asked.push(info); return false; } });
+  await assert.rejects(ensure(t, BIG, ctx), (e) => e.code === 'declined');
+  assert.deepEqual(asked[0], { model: BIG, device: 'kitchen', unload: GEMMA });
+  // a model that fits beside the loaded ones: nothing is unloaded
+  const d = device();
+  const again = [];
+  const c2 = ctxOf(d, { confirm: async (m, info) => { again.push(info); return false; }, settings: { async get() { return 'always'; } } });
+  await assert.rejects(ensure(c2.t, GEMMA, c2.ctx), (e) => e.code === 'declined');
+  assert.deepEqual(again[0], { model: GEMMA, device: 'kitchen', unload: null });
+});
+
 test('the id with a slash is asked about as %2F — Review Focus 1', async () => {
   const d = device();
   const { t, ctx } = ctxOf(d);
@@ -385,6 +398,12 @@ test('a refused start (401) keeps its code', async () => {
   await assert.rejects(ensure(t, GEMMA, ctx), (e) => e.code === 'key-rejected');
 });
 
+test('a start that the device answers with an error status is load-failed (UI message 8), with no status number in the message', async () => {
+  const d = device({ startStatus: 500, startChunks: ['{}'] });
+  const { t, ctx } = ctxOf(d);
+  await assert.rejects(ensure(t, GEMMA, ctx), (e) => e.code === 'load-failed' && !/\b500\b/.test(e.message) && e.message.includes('kitchen could not load'));
+});
+
 test('streamChat loads the model first, then sends the chat', async () => {
   const d = device({ running: [TURBO] });
   const { t, ctx } = ctxOf(d);
@@ -410,4 +429,28 @@ test('params.onModel is told the model as soon as it is chosen, before the load 
   const seen = [];
   await chat(t, [user('hi')], P({ model: GEMMA, onModel: (m) => seen.push([m, paths(d.transport).some((p) => p.includes('start/stream'))]) }), ctx);
   assert.deepEqual(seen, [[GEMMA, false]]);
+});
+
+// ---- the answer-text rule (PR 11 review F2): bidi overrides and control characters never leave streamChat ----
+
+test('piece text, done.text and done.thinking are clean: a bidi override and an ESC go, \\n and \\t stay — source: answerText', async () => {
+  const d = device({ chat: [reasoning('th\u202eink\u001b!'), piece('a\u202eb'), piece('\u001bc\nd'), piece('\te\u0007'), finish('stop'), DONE] });
+  const { t, ctx } = ctxOf(d);
+  const out = await chat(t, [user('hi')], P(), ctx);
+  assert.deepEqual(out.filter((e) => e.type === 'piece').map((e) => e.text), ['ab', 'c\nd', '\te']);
+  const done = out.at(-1);
+  assert.equal(done.text, 'abc\nd\te');
+  assert.equal(done.thinking, 'think!');
+});
+
+test('a piece that is only control characters is not yielded and does not count as an answer', async () => {
+  const d = device({ chat: [piece('\u202e\u001b'), finish('stop'), DONE] });
+  const { t, ctx } = ctxOf(d);
+  await assert.rejects(chat(t, [user('hi')], P(), ctx), (e) => e.code === 'empty');
+});
+
+test('an answer of reasoning only, with control characters in it, still throws reasoned-only', async () => {
+  const d = device({ chat: [reasoning('\u202e'), reasoning('hmm'), finish('stop'), DONE] });
+  const { t, ctx } = ctxOf(d);
+  await assert.rejects(chat(t, [user('hi')], P(), ctx), (e) => e.code === 'reasoned-only');
 });

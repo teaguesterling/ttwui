@@ -54,7 +54,10 @@
     if (plan.action === 'refuse') throw fail('not-installed', plan.notice);
 
     if (await mustAsk(ctx, candidate)) {
-      var yes = typeof ctx.confirm === 'function' ? await ctx.confirm(plan.notice) : false;
+      // The second argument is what the Confirm a load sheet names: the model, the device and the model the device will unload.
+      var victim = candidate && candidate.unload_required && candidate.candidate && candidate.candidate.model_id;
+      var info = { model: printable(model), device: printable(ctx.backend && (ctx.backend.name || ctx.backend.id) || 'the device'), unload: victim ? printable(victim) : null };
+      var yes = typeof ctx.confirm === 'function' ? await ctx.confirm(plan.notice, info) : false;
       if (!yes) throw fail('declined', 'declined');
     }
 
@@ -85,6 +88,7 @@
     } catch (e) {
       if (timedOut) throw fail('load-timeout', who + ' did not report ' + printable(model) + ' loaded in time');
       if (sig && sig.aborted) throw fail('aborted', 'load stopped');
+      if (e && e.code === 'device-error') throw fail('load-failed', cannot);   // a start the device refuses is a model that did not load (UI message 8)
       if (e && typeof e.code === 'string') throw e;
       throw fail('load-failed', cannot);
     } finally {

@@ -78,8 +78,8 @@ def combo(request, browsers, file_url, http_url, serve_url):
 
 
 class Session:
-    def __init__(self, browser, name, origin, url, stub):
-        self.ctx = browser.new_context()
+    def __init__(self, browser, name, origin, url, stub, **context_options):
+        self.ctx = browser.new_context(**context_options)
         self.page = self.ctx.new_page()
         self.name, self.origin, self.url, self.stub = name, origin, url, stub
         self.console = []
@@ -159,13 +159,20 @@ def more_stubs():
         s.stop()
 
 
+def device_key(dev_id):
+    """Each saved device has its own fake key, so a test can tell one device's key from another's."""
+    return "test-key-%s-0000" % dev_id
+
+
 def add_saved_devices(session, devices):
     """Save more devices (id -> stub) in the open store, then reload and unlock, so the tight policy lists their origins.
-    The policy can only tighten, so a device saved after the unlock could not be called until the next load."""
+    The policy can only tighten, so a device saved after the unlock could not be called until the next load.
+    Each gets its own key (`device_key(id)`), and its stub accepts that key."""
     for dev_id, stub in devices.items():
+        stub.key = device_key(dev_id)
         session.page.evaluate(
             "async ([id, addr, key]) => { await ttwui.app.session.state.backends.put({id, name: id, kind: 'device', scheme: 'http', address: addr, key}); }",
-            [dev_id, stub.addr, FAKE_KEY])
+            [dev_id, stub.addr, device_key(dev_id)])
     session.page.reload()
     session.page.wait_for_selector("#un-pass")
     session.page.fill("#un-pass", PASSPHRASE)
@@ -209,3 +216,62 @@ def whole_page_text(page):
       const parts = [document.documentElement.outerHTML, location.href, document.title];
       return parts.join('\\n');
     }""")
+
+
+# What the chat view does with one failed exchange, without the view: the same calls in the same order (Task 24). It runs one
+# chat.run to a saved device with the real Confirm a load sheet, then shows the message for the last record into #area.
+_FORCE_JS = """([id, model, params]) => {
+  window.__force = { done: false, shown: null, kinds: [] };
+  (async () => {
+    const session = ttwui.app.session;
+    const host = document.getElementById('area');
+    const box = document.createElement('div'); box.id = 'force-box'; host.appendChild(box);
+    const sheetHost = document.createElement('div'); sheetHost.id = 'force-sheet'; host.appendChild(sheetHost);
+    const sheet = ttwui.ui.confirmLoad.make(sheetHost, {});
+    let ctx = null, last = null, thrown = null;
+    async function attempt() {
+      ctx = Object.assign(await session.ctxFor(id), { confirm: sheet.confirm });
+      last = null;
+      try {
+        for await (const ev of ttwui.tools.chat.run(Object.assign({ prompt: 'hi', model, record: false }, params), ctx)) {
+          if (ev.type === 'record') { last = ev.record; window.__force.kinds.push(ev.record.kind + ':' + (ev.record.code || '')); }
+          if (ev.type === 'piece') sheet.finish();
+        }
+      } catch (e) { thrown = e; }
+      sheet.finish();
+    }
+    try { await attempt(); } catch (e) { thrown = e; window.__force.ctxError = e.code || String(e); }
+    const E = ttwui.ui.errors;
+    const code = last ? E.codeOfRecord(last) : (thrown && thrown.code);
+    window.__force.code = code;
+    if (code) {
+      let note = null;
+      const limit = last && last.options ? last.options.max_tokens : undefined;
+      const on = E.handlers(session, ctx || {}, { retry: async () => { window.__force.retried = true; await attempt(); box.textContent = ''; const c2 = last ? E.codeOfRecord(last) : null; window.__force.answeredAfterRetry = !c2 && !!last; }, continue: () => {}, limit: () => {} }, () => note);
+      note = await E.show(box, { code }, ctx || { backend: { id }, transport: session.transport }, { model, limit, next: E.continueTokens(limit), unloaded: sheet.unloaded(), on });
+      window.__force.shown = note ? [note.getAttribute('data-error'), note.getAttribute('data-variant'), note.textContent] : null;
+    }
+    window.__force.done = true;
+  })();
+}"""
+
+
+def start_force(session, device_id, model, **params):
+    session.page.evaluate(_FORCE_JS, [device_id, model, params])
+
+
+def wait_force(session, timeout=30.0):
+    """Poll until the forced exchange has shown its message; returns (id, variant, text) or None."""
+    import time
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        st = session.page.evaluate("window.__force")
+        if st and st["done"]:
+            return tuple(st["shown"]) if st["shown"] else None
+        time.sleep(0.1)
+    raise AssertionError("the forced exchange did not finish: %r" % session.page.evaluate("window.__force"))
+
+
+def force(session, device_id, model, **params):
+    start_force(session, device_id, model, **params)
+    return wait_force(session)
