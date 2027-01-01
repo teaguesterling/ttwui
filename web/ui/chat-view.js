@@ -37,6 +37,8 @@
 
   // host: the element the view draws into. ctx: {session}. The nodes are made before the first await, so #thread is there
   // at once; the stored threads fill it in afterwards.
+  var disposers = [];
+
   async function render(host, ctx) {
     var el = ns.ui.shell.el;
     var hide = ns.ui.shell.setHidden;
@@ -211,11 +213,9 @@
     g.chatView.refresh = function () { return updateSummary(); };   // the Devices menu calls this when it closes
     // A lock calls this (app.js). It stops a request in flight and drops what the view holds: the thread as shown, the typed
     // text, the answer as it streams, and the tool context of the request. The screen is removed by the Unlock view.
-    // The page draws a new chat view each time the person comes back to the chat. The dispose of the view that was left is
-    // chained, so a lock reaches every view still waiting, not only the last one.
-    var previousDispose = g.chatView.dispose;
-    g.chatView.dispose = function () {
-      if (previousDispose) previousDispose();
+    // The page draws a new chat view each time the person comes back to the chat. Each one adds its disposer to a list, and a
+    // lock runs them all in a loop (a chain of calls would be as deep as the number of views drawn).
+    disposers.push(function () {
       dead = true;
       sheet.dismiss();
       if (live) { var l = live; live = null; try { ns.tools.chat.stop(l.ctx || {}); } catch (e) { /* stopping is best effort */ } l.ac.abort(); }
@@ -224,8 +224,7 @@
       input.value = ''; renameInput.value = '';
       thread.textContent = '';
       delete g.chatView.refresh;
-      delete g.chatView.dispose;
-    };
+    });
 
     function setRunning(on) {
       sendBtn.id = on ? 'chat-stop' : 'chat-send';
@@ -392,5 +391,9 @@
     return { send: send, rerun: rerun, refresh: updateSummary };
   }
 
-  g.chatView = { render: render };
+  g.chatView = { render: render, dispose: function () {
+    var list = disposers.splice(0, disposers.length), failed = null;
+    list.forEach(function (d) { try { d(); } catch (e) { failed = failed || e; } });   // one that throws does not stop the others
+    if (failed) throw failed;
+  } };
 })();

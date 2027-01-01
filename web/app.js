@@ -20,13 +20,18 @@
     // (its context builder reaches every device key). Without this the text and the keys stay in page memory until a reload.
     function forgetSession() {
       var s = ns.app.session;
-      if (ns.ui.chatView && ns.ui.chatView.dispose) ns.ui.chatView.dispose();
-      if (ns.tools.chat && ns.tools.chat.forget) ns.tools.chat.forget();
-      if (s) Object.keys(s).forEach(function (k) { delete s[k]; });
-      ns.app.session = undefined;
+      try {
+        if (ns.ui.chatView && ns.ui.chatView.dispose) ns.ui.chatView.dispose();
+      } finally {   // a disposer that throws must not leave the rest of this undone
+        try { if (ns.tools.chat && ns.tools.chat.forget) ns.tools.chat.forget(); }
+        finally {
+          if (s) Object.keys(s).forEach(function (k) { delete s[k]; });
+          ns.app.session = undefined;
+        }
+      }
     }
     var locked = new WeakSet();   // the stores a lock has closed: a tap after it arms no timer for them
-    function lockNow(st) { clearTimeout(ns.app.lockTimer); locked.add(st); forgetSession(); st.lock(); state = null; showUnlock(); }   // also for a store that First run opened
+    function lockNow(st) { clearTimeout(ns.app.lockTimer); locked.add(st); try { forgetSession(); } finally { st.lock(); state = null; showUnlock(); } }   // also for a store that First run opened
     function lockLater(st) {
       if (locked.has(st)) return;
       clearTimeout(ns.app.lockTimer);

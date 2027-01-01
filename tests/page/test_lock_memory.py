@@ -344,3 +344,46 @@ def test_a_tap_on_the_unlock_screen_after_a_lock_arms_no_timer_that_clears_a_hal
     p.fill("#un-pass", "half-typed-pass")
     p.clock.run_for("16:00")                                   # longer than the default lock time (15 min)
     assert p.input_value("#un-pass") == "half-typed-pass", "a stale lock timer redrew the Unlock screen"
+
+
+# CISO F14: a lock must not fail open. A disposer that throws, or a very large number of chat views, must still end with a locked store.
+def test_a_lock_locks_the_store_even_when_a_disposer_throws(session):
+    session.goto()
+    session.first_run()
+    p = session.page
+    p.evaluate("() => { window.__store = ttwui.app.session.state; ttwui.ui.chatView.dispose = function () { throw new Error('boom'); }; }")
+    p.evaluate("""() => { try { ttwui.app.session.lockNow(); } catch (e) { window.__threw = String(e); } }""")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    code = p.evaluate("window.__store.backends.list().then(() => 'open', (e) => e.code)")
+    assert code == "locked", "the store is still open after a lock whose disposer threw"
+
+
+def test_a_lock_runs_the_disposers_of_many_chat_views_without_a_call_depth_that_grows_with_their_number(chromium_session):
+    """CISO F14. A chain of disposers is as deep as the number of views; at about 25000 views it overflowed the stack and the lock
+    threw before it locked the store. Drawing that many views takes longer than a test may, so this measures the depth instead:
+    every view's sheet.dismiss() runs inside its disposer, and the stack at that call must not grow with the views (V8 only)."""
+    session = chromium_session
+    session.goto()
+    session.page.evaluate("""() => {
+      Error.stackTraceLimit = 100000;
+      const real = ttwui.ui.confirmLoad.make;
+      window.__depth = [];
+      ttwui.ui.confirmLoad.make = function () {
+        const sheet = real.apply(this, arguments), dismiss = sheet.dismiss;
+        sheet.dismiss = function () { window.__depth.push(new Error().stack.split('\\n').length); return dismiss.apply(this, arguments); };
+        return sheet;
+      };
+    }""")
+    session.first_run()
+    p = session.page
+    p.evaluate("""async () => {
+      window.__store = ttwui.app.session.state;
+      const host = document.createElement('div');
+      for (let i = 0; i < 300; i++) await ttwui.ui.chatView.render(host, { session: ttwui.app.session });
+    }""")
+    p.evaluate("() => { window.__depth.length = 0; ttwui.app.session.lockNow(); }")
+    p.wait_for_selector("#un-pass", timeout=30000)
+    depths = p.evaluate("window.__depth")
+    assert len(depths) >= 300, "the lock reached %d views of 300" % len(depths)
+    assert max(depths) < 100, "the call depth of a disposer grows with the number of views: %d" % max(depths)
+    assert p.evaluate("window.__store.backends.list().then(() => 'open', (e) => e.code)") == "locked"
