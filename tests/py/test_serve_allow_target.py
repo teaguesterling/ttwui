@@ -122,6 +122,8 @@ DIFFERENT = {
     "two-trailing-dots": ("http://kitchen", "http://kitchen.."),
     "ipv6-other": ("http://[::1]", "http://[::2]"),
     "ipv6-vs-ipv4": ("http://[::1]", "http://127.0.0.1"),
+    "ipv6-other-zone": ("http://[fe80::1%eth0]", "http://[fe80::1%eth1]"),
+    "ipv6-zone-vs-none": ("http://[fe80::1]", "http://[fe80::1%eth0]"),
 }
 
 
@@ -242,3 +244,12 @@ def test_the_target_check_comes_before_the_request_body_is_read(start_serve, stu
     h = {"X-Ttwui-Target": "http://" + stub.addr, "Content-Length": "5"}
     st, _, body = s.request("POST", "/proxy/kitchen/v1/chat/completions", h, b"{}")
     assert st == 403 and stub.requests == []
+
+
+def test_the_request_check_itself_refuses_a_listed_host_and_port_with_another_scheme(start_serve, stub):
+    # the handler, not only normalize_target: an https entry must not let an http request through
+    s = start_serve(allow_targets=["https://" + stub.addr])
+    target = "http://" + stub.addr
+    st, _, body = _proxy(s, target)
+    _refused_403(st, body, target)
+    assert stub.requests == []
