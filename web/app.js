@@ -16,7 +16,7 @@
 
     var started = await store.hasAccount(provider);
     var state;
-    function lockNow(st) { clearTimeout(ns.app.lockTimer); st.lock(); if (state === st) { state = null; showUnlock(); } }
+    function lockNow(st) { clearTimeout(ns.app.lockTimer); st.lock(); state = null; showUnlock(); }   // also for a store that First run opened
     function lockLater(st) {
       clearTimeout(ns.app.lockTimer);
       function arm(mins) {
