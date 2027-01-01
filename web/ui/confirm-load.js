@@ -7,6 +7,7 @@
   //   confirm(notice, info) -> Promise<boolean>   the ctx.confirm of the tools: asked by ensureLoaded when a load needs a yes
   //   progress(p)                                 the onProgress of ensureLoaded: shows the load as it goes
   //   finish()                                    takes the sheet away (the answer began, or the run ended)
+  //   dismiss()                                   finish(), and a question still open is answered No (a lock)
   //   unloaded()                                  the model the device was asked to unload, for message 8
   // opts: {onCancel()} is called when the person cancels a load that is in progress (it aborts the run).
   // A No before the load sends nothing: the tool throws declined and no start call is made.
@@ -17,6 +18,7 @@
     var sheet = null;
     var lastUnload = null;
     var onKey = null;
+    var settle = null;   // answers the open question with a No (a lock calls dismiss)
 
     function close() {
       if (onKey) { globalThis.document.removeEventListener('keydown', onKey); onKey = null; }
@@ -47,7 +49,8 @@
         sheet = el('section', { class: 'sheet', id: 'confirm-load', role: 'dialog', 'aria-labelledby': 'cl-title', 'aria-modal': 'true', 'data-model': model }, kids);
         host.appendChild(sheet);
         var answered = false;
-        function answer(v) { if (answered) return; answered = true; resolve(v); }
+        function answer(v) { if (answered) return; answered = true; settle = null; resolve(v); }
+        settle = function () { answer(false); };
         yes.addEventListener('click', function () {
           yes.hidden = true; yes.style.display = 'none';
           status.textContent = 'Loading ' + model + '…';
@@ -74,7 +77,10 @@
       node.textContent = 'Loading ' + model + (n === null ? '…' : ' ' + n + '%');
     }
 
-    return { confirm: confirm, progress: progress, finish: close, unloaded: function () { return lastUnload; } };
+    // A lock: the sheet goes, and a question that is still open is answered No, so the run that waits on it ends and lets go of its context.
+    function dismiss() { var s = settle; settle = null; close(); if (s) s(); }
+
+    return { confirm: confirm, progress: progress, finish: close, dismiss: dismiss, unloaded: function () { return lastUnload; } };
   }
 
   g.confirmLoad = { make: make };

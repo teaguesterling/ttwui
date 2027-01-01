@@ -174,3 +174,69 @@ def test_the_heap_of_the_page_after_a_lock_in_the_middle_of_an_answer_holds_no_c
         assert TYPED not in after
     finally:
         session.stub.release_slow()
+
+
+def _send_to(p, label, record, wait="#partial-answer"):
+    p.click("#chat-options")
+    p.wait_for_selector("#opt-model", timeout=20000)
+    p.select_option("#opt-model", label=label)
+    if not record:
+        p.uncheck("#opt-record")
+    p.click("#opt-done")
+    p.wait_for_selector("#options-sheet", state="detached", timeout=20000)
+    p.fill("#chat-input", TYPED)
+    p.click("#chat-send")
+    _wait_count(p, wait, 1)
+
+
+# The sheet that asks before a load. make() is wrapped before the view is drawn, so the test sees when the answer to the
+# question settles: a lock must settle it (a No), or the suspended run keeps the tool context and the typed text.
+WATCH_CONFIRM = """() => {
+  const real = ttwui.ui.confirmLoad.make;
+  window.__conf = { asked: 0, settled: false, value: undefined };
+  ttwui.ui.confirmLoad.make = function () {
+    const sheet = real.apply(this, arguments), ask = sheet.confirm;
+    sheet.confirm = function () {
+      window.__conf.asked++;
+      const pr = ask.apply(this, arguments);
+      pr.then((v) => { window.__conf.settled = true; window.__conf.value = v; });
+      return pr;
+    };
+    return sheet;
+  };
+}"""
+
+
+def _open_the_confirm_sheet(session):
+    session.goto()
+    session.page.evaluate(WATCH_CONFIRM)
+    session.first_run()
+    p = session.page
+    _send_to(p, "big/model-x, not loaded", record=True, wait="#confirm-load")
+    assert p.evaluate("window.__conf.asked") == 1, "the sheet was not asked"
+
+
+def test_a_lock_with_the_confirm_sheet_open_answers_it_with_a_no(session):
+    """CISO F9. The run waits on the sheet. A lock must settle that wait, in both browsers."""
+    _open_the_confirm_sheet(session)
+    p = session.page
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    p.wait_for_function("() => window.__conf.settled === true", timeout=10000)
+    assert p.evaluate("window.__conf.value") is False
+    assert p.evaluate("document.querySelectorAll('#confirm-load').length") == 0
+
+
+def test_the_heap_after_a_lock_with_the_confirm_sheet_open_holds_no_key_and_no_typed_text(chromium_session):
+    """CISO F9, Chromium heap: the suspended run kept the context (every device key) and the prompt until the sheet was answered."""
+    session = chromium_session
+    _open_the_confirm_sheet(session)
+    p = session.page
+    before = _heap_text(session)
+    assert FAKE_KEY in before and TYPED in before, "the heap cannot see the key and the text while the sheet waits: the check would prove nothing"
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    time.sleep(1.0)
+    after = _heap_text(session)
+    assert FAKE_KEY not in after, "a copy of the device key is in the heap after a lock with the sheet open"
+    assert TYPED not in after, "a copy of the typed text is in the heap after a lock with the sheet open"
