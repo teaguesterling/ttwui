@@ -532,3 +532,55 @@ def test_the_heap_after_a_lock_with_a_pending_unlock_click_holds_no_copy_of_the_
         assert FAKE_KEY not in _heap_text(session), "the device key is in the heap while the unlock request is still held after a lock"
     finally:
         _release(held)
+
+
+# Platform review G1: one disposer that throws must not stop the others. Each loop has its own try/catch for this; a test that
+# replaces the whole dispose (see the F14 test above) never reaches it. Here the throw comes from inside one disposer: the
+# `value` setter of one input is made to throw, and the disposer of a later view or form must still clear its own input.
+
+
+def test_a_chat_view_disposer_that_throws_does_not_stop_the_disposers_of_the_other_views(session):
+    session.goto()
+    session.first_run()
+    p = session.page
+    p.evaluate("""async () => {
+      window.__store = ttwui.app.session.state;
+      const real = document.getElementById('chat-input');                       // the first view in the list
+      window.__hosts = [];
+      for (let i = 0; i < 2; i++) {
+        const host = document.createElement('div');
+        await ttwui.ui.chatView.render(host, { session: ttwui.app.session });
+        host.querySelector('#chat-input').value = 'typed-in-view-' + i;
+        window.__hosts.push(host);
+      }
+      Object.defineProperty(real, 'value', { configurable: true, get() { return 'typed'; }, set() { throw new Error('boom'); } });
+    }""")
+    p.evaluate("""() => { try { ttwui.app.session.lockNow(); } catch (e) { window.__threw = String(e); } }""")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    assert p.evaluate("window.__threw") is not None, "the first disposer did not throw: the test is not testing the isolation"
+    left = p.evaluate("window.__hosts.map(h => h.querySelector('#chat-input').value)")
+    assert left == ["", ""], "a disposer that threw stopped the others: the views still hold %r" % left
+    assert p.evaluate("window.__store.backends.list().then(() => 'open', (e) => e.code)") == "locked"
+
+
+def test_a_settings_form_disposer_that_throws_does_not_stop_the_disposers_of_the_other_forms(session):
+    session.goto()
+    session.first_run()
+    p = session.page
+    p.evaluate("() => { location.hash = '#settings'; }")
+    p.wait_for_selector("#settings .dev-change", timeout=20000)
+    p.click("#settings .dev-change")
+    p.wait_for_selector("#dc-key", timeout=20000)
+    p.evaluate("(el) => { window.__first = el; }", p.query_selector("#dc-key"))   # the first form, kept
+    p.click("#settings .dev-change")                                          # a new form; the first one's disposer stays in the list
+    p.wait_for_selector("#dc-key", timeout=20000)
+    p.fill("#dc-key", NEW_KEY)
+    p.evaluate("""() => {
+      window.__second = document.getElementById('dc-key');
+      const el = window.__first;
+      Object.defineProperty(el, 'value', { configurable: true, get() { return 'typed'; }, set() { throw new Error('boom'); } });
+    }""")
+    assert p.evaluate("window.__first !== window.__second"), "no second form: the test is not testing the isolation"
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    assert p.evaluate("window.__second.value") == "", "a disposer that threw stopped the next one: the typed key is still in the form"
