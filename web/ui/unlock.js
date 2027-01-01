@@ -52,7 +52,7 @@
         typed = '';
         pass.value = '';
         if (e && e.code === 'origins-missing') {
-          show('The list of saved device addresses is missing, so ttwui will not call any device. Erase everything and add the devices again.', 'origins-error');
+          show('The list of saved device addresses is missing or damaged, so ttwui will not call any device. Erase everything and add the devices again.', 'origins-error');
         } else {
           show(e && e.code === 'wrong-passphrase'
             ? 'That passphrase did not open your keys. Check Caps Lock and the keyboard language, then try again.'

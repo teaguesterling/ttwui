@@ -33,6 +33,12 @@
       })));
     }
     kids.push(el('span', { css: { flexGrow: '1' } }));
+    if (opts.areas) {
+      var dev = el('button', { class: 'btn q', id: 'top-devices', type: 'button', text: 'Devices', 'aria-label': 'Devices' });
+      if (opts.onDevices) dev.addEventListener('click', opts.onDevices);
+      kids.push(dev);
+      kids.push(el('a', { class: 'btn q' + (opts.area === 'settings' ? ' on' : ''), id: 'top-settings', href: '#settings', text: 'Settings', 'aria-label': 'Settings' }));
+    }
     if (opts.tag) kids.push(el('span', { class: 'tag', text: opts.tag }));
     return el('div', { class: 'top' }, kids);
   }
@@ -42,9 +48,11 @@
     ctx = ctx || {};
     var area = ctx.area || 'chat';
     clear(root);
-    root.appendChild(topBar({ areas: true, area: area }));
+    root.appendChild(topBar({ areas: true, area: area, onDevices: ctx.onDevices }));
     var main = el('main', { id: 'area', css: { padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' } });
-    if (area === 'chat') {
+    if (area === 'settings') {
+      // the view is drawn into main by the caller
+    } else if (area === 'chat') {
       main.appendChild(el('h1', { text: 'New thread', css: { fontSize: '20px' } }));
       main.appendChild(el('p', { id: 'thread', class: 'mute', text: 'No messages yet.' }));
     } else {

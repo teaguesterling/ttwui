@@ -39,7 +39,7 @@ def _is_model_route(path):
 
 
 def route_class(path):
-    """The CORS class of a route: model, system, account, or None (Task 9b, plan C6)."""
+    """The CORS class of a route: model, system, account, or None (Task 9b, plan unlock route)."""
     if _is_model_route(path):
         return "model"
     if path.startswith("/api/v1/sys/") or path.startswith("/api/services"):
@@ -73,6 +73,7 @@ class StubDevice:
         self.models_fail = False       # test aid: /v1/models answers 500
         self.chat_error_body = None    # test aid: a chat POST answers 400 with this text
         self.hang_running = False      # test aid: /models/running blocks until release_slow()
+        self.loading = []              # test aid: model ids that /models/running reports with status "loading" (unmeasured shape)
         self.last_auth = None
         self._slow = threading.Event()
         self._server = None
@@ -190,7 +191,8 @@ class StubDevice:
                     if stub.hang_running:
                         stub._slow.wait(30)
                     return self._send(200, {"running": stub.running, "instances": {"running": [
-                        {"model_id": m, "npu_usage": 0.5, "status": "running"} for m in stub.running]}})
+                        {"model_id": m, "npu_usage": 0.5, "status": "loading" if m in stub.loading else "running"}
+                        for m in stub.running]}})
                 if path.startswith("/api/v1/models/"):
                     rest = path[len("/api/v1/models/"):]
                     if rest.endswith("/start/stream") and self.command == "POST":

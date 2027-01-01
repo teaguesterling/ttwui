@@ -157,7 +157,7 @@ test('provider.init and store.pin each receive the identical ttwui.data.manifest
   for (const [k, m] of seen) assert.strictEqual(m, manifest, k + ' got a copy, not ttwui.data.manifest');
 });
 
-test('eraseAll empties every collection with no passphrase, the old passphrase opens nothing, a new create works (C3)', async () => {
+test('eraseAll empties every collection with no passphrase, the old passphrase opens nothing, a new create works (sealed state)', async () => {
   const store = new Map();
   globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), key: (i) => [...store.keys()][i], get length() { return store.size; } };
   try {
@@ -448,4 +448,66 @@ test('origins: the decrypted meta/origins document has the one field origins, an
   assert.equal(data.origins.length, 2);
   for (const o of data.origins) assert.match(o, /^https?:\/\/[^/?#@\s]+$/);
   assert.ok(!JSON.stringify(data).includes(KEY));
+});
+
+
+// --- Task 22: change the passphrase (re-seal), and a changed address drops the origin nobody uses any more ---
+
+test('change passphrase re-seals: the old passphrase no longer opens the store and the new one opens the same data', async () => {
+  const { state, provider, store } = await fresh();
+  await state.backends.put(dev('kitchen'));
+  await state.changePassphrase(PASS, 'mulberry-newer-1');
+  await assert.rejects(store.openState({ provider, password: PASS }), (e) => e.code === 'wrong-passphrase');
+  const again = await store.openState({ provider, password: 'mulberry-newer-1' });
+  assert.equal((await again.backends.get('kitchen')).key, KEY);
+});
+
+test('change passphrase: a refused new passphrase changes nothing and the message does not hold it', async () => {
+  const { state, provider, store } = await fresh();
+  for (const [bad, code] of [['abc1234', 'short-passphrase'], ['trustno1', 'common-passphrase']]) {
+    await assert.rejects(state.changePassphrase(PASS, bad), (e) => {
+      assert.equal(e.code, code);
+      assert.ok(!e.message.includes(bad), 'the refusal echoes the typed text');
+      return true;
+    });
+  }
+  const still = await store.openState({ provider, password: PASS });   // the old one still opens
+  assert.ok(still);
+});
+
+test('change passphrase: a wrong old passphrase changes nothing and is not echoed', async () => {
+  const { state, provider, store } = await fresh();
+  await assert.rejects(state.changePassphrase('not-the-old-one-1', 'mulberry-newer-1'), (e) => {
+    assert.equal(e.code, 'wrong-passphrase');
+    assert.ok(!e.message.includes('not-the-old-one-1') && !e.message.includes('mulberry-newer-1'));
+    return true;
+  });
+  assert.ok(await store.openState({ provider, password: PASS }));
+  await assert.rejects(store.openState({ provider, password: 'mulberry-newer-1' }), (e) => e.code === 'wrong-passphrase');
+});
+
+test('change passphrase on a locked state is refused', async () => {
+  const { state } = await fresh();
+  state.lock();
+  await assert.rejects(state.changePassphrase(PASS, 'mulberry-newer-1'), (e) => e.code === 'locked');
+});
+
+test('change a device: another address is refused, whether unsaved or another device\'s, and nothing is written', async () => {
+  const { state } = await fresh();
+  await state.backends.put(dev('kitchen'));
+  await state.backends.put(dev('garage', '192.0.2.8:8080'));
+  for (const address of ['192.0.2.9:8080', '192.0.2.8:8080']) {      // not saved; another saved device's
+    await assert.rejects(state.backends.change(dev('kitchen', address)), (e) => e.code === 'origin-not-allowed' && !e.message.includes(KEY));
+  }
+  assert.deepEqual((await state.origins()).sort(), [ORIGIN, 'http://192.0.2.8:8080']);
+  assert.equal((await state.backends.get('kitchen')).address, '192.0.2.7:8080');
+  await assert.rejects(state.backends.change(dev('nobody')), (e) => e.code === 'unknown-device');
+});
+
+test('change a device key only: the origins do not change', async () => {
+  const { state } = await fresh();
+  await state.backends.put(dev('kitchen'));
+  await state.backends.change({ ...dev('kitchen'), key: 'test-key-kitchen-1111' });
+  assert.deepEqual(await state.origins(), [ORIGIN]);
+  assert.equal((await state.backends.get('kitchen')).key, 'test-key-kitchen-1111');
 });
