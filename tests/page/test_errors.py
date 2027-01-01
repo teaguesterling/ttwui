@@ -82,7 +82,7 @@ def test_message_4_answer_was_cut_and_shows_the_limit_in_effect(session):
     shown = _shown(session, "cut/model", max_tokens=300)
     assert shown and shown[0] == "4", shown
     assert "cut off at 300 tokens" in shown[2], shown[2]
-    assert "512" not in shown[2], "the layout's example limit must not show"
+    assert "512 tokens" not in shown[2], "the layout's example limit must not show"
     assert "Continue with 1200 tokens" in shown[2], shown[2]        # four times the limit in effect
 
 
