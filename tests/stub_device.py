@@ -75,6 +75,7 @@ class StubDevice:
         self.hang_running = False      # test aid: /models/running blocks until release_slow()
         self.loading = []              # test aid: model ids that /models/running reports with status "loading" (unmeasured shape)
         self.last_auth = None
+        self.unlock_redirect = None    # test aid: (status, absolute url): the unlock route answers with this redirect
         self.unlock_keys = []          # test aid: the auth_key of each unlock call, in memory only (the request log never holds it)
         self._slow = threading.Event()
         self._server = None
@@ -170,6 +171,8 @@ class StubDevice:
                     except ValueError:
                         given = None
                     stub.unlock_keys.append(given)
+                    if stub.unlock_redirect:
+                        return self._send(stub.unlock_redirect[0], b"", extra=[("Location", stub.unlock_redirect[1])])
                     if given != stub.key:
                         return self._send(401, {"error": "auth_failed"})
                     stub.locked = False

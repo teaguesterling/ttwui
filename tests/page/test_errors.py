@@ -1,6 +1,8 @@
 """Task 24: the ten messages of the Errors screen, each forced by a stub behaviour (UI design, Errors; layout Errors.html)."""
 import time
 
+import pytest
+
 from tests.page.conftest import FAKE_KEY, PASSPHRASE, add_saved_devices, device_key, force, start_force, wait_force
 
 
@@ -249,3 +251,28 @@ def test_the_unlock_of_device_a_carries_the_key_of_a_and_no_other(session, more_
     assert session.stub.unlock_keys == [FAKE_KEY], "device A got a key that is not its own"
     assert other.unlock_keys == [] and other.requests == [] or not any("/account/" in r["path"] for r in other.requests)
     assert session.stub.locked is False and other.locked is True
+
+
+@pytest.mark.parametrize("status", [307, 308])
+def test_a_redirect_from_the_unlock_route_does_not_carry_the_key_to_another_device(session, more_stubs, status):
+    """CISO F6. A 307 or 308 keeps the method and the body. The key must stay with the device that was asked."""
+    (other,) = more_stubs(1)
+    session.goto()
+    session.first_run()
+    add_saved_devices(session, {"garage": other})
+    a_id = [i for i in session.page.evaluate("ttwui.app.session.state.backends.list().then(l => l.map(d => d.id))") if i != "garage"][0]
+    session.stub.locked = True
+    other.locked = True
+    session.stub.unlock_redirect = (status, "http://%s/api/v1/account/unlock_with_auth_key" % other.addr)
+    for s in (session.stub, other):
+        s.cors_classes["account"] = True
+    shown = force(session, a_id, "Qwen/Qwen3.6-35B-A3B-Turbo")
+    assert shown and shown[0] == "10", shown
+    session.page.click("#force-box #err-unlock")
+    end = time.monotonic() + 30
+    while time.monotonic() < end and not session.stub.unlock_keys:
+        time.sleep(0.1)
+    time.sleep(1.0)
+    assert session.stub.unlock_keys == [FAKE_KEY]
+    assert other.unlock_keys == [], "the key reached another device through a redirect"
+    assert other.locked is True

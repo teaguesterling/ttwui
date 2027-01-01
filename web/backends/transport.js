@@ -102,7 +102,8 @@
         body = JSON.stringify(body);
         if (!Object.keys(headers).some(function (n) { return n.toLowerCase() === 'content-type'; })) headers['Content-Type'] = 'application/json';
       }
-      var init = { method: req.method, headers: headers };
+      // A redirect would send the key (header or body) on to the address it names. A refused redirect reads as unreachable.
+      var init = { method: req.method, headers: headers, redirect: 'error' };
       if (body !== undefined && body !== null) init.body = body;
 
       var sig = req.signal;
