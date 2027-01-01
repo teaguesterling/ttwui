@@ -75,6 +75,7 @@ class StubDevice:
         self.hang_running = False      # test aid: /models/running blocks until release_slow()
         self.loading = []              # test aid: model ids that /models/running reports with status "loading" (unmeasured shape)
         self.last_auth = None
+        self.unlock_keys = []          # test aid: the auth_key of each unlock call, in memory only (the request log never holds it)
         self._slow = threading.Event()
         self._server = None
 
@@ -168,6 +169,7 @@ class StubDevice:
                         given = json.loads(body or b"{}").get("auth_key")
                     except ValueError:
                         given = None
+                    stub.unlock_keys.append(given)
                     if given != stub.key:
                         return self._send(401, {"error": "auth_failed"})
                     stub.locked = False

@@ -159,13 +159,20 @@ def more_stubs():
         s.stop()
 
 
+def device_key(dev_id):
+    """Each saved device has its own fake key, so a test can tell one device's key from another's."""
+    return "test-key-%s-0000" % dev_id
+
+
 def add_saved_devices(session, devices):
     """Save more devices (id -> stub) in the open store, then reload and unlock, so the tight policy lists their origins.
-    The policy can only tighten, so a device saved after the unlock could not be called until the next load."""
+    The policy can only tighten, so a device saved after the unlock could not be called until the next load.
+    Each gets its own key (`device_key(id)`), and its stub accepts that key."""
     for dev_id, stub in devices.items():
+        stub.key = device_key(dev_id)
         session.page.evaluate(
             "async ([id, addr, key]) => { await ttwui.app.session.state.backends.put({id, name: id, kind: 'device', scheme: 'http', address: addr, key}); }",
-            [dev_id, stub.addr, FAKE_KEY])
+            [dev_id, stub.addr, device_key(dev_id)])
     session.page.reload()
     session.page.wait_for_selector("#un-pass")
     session.page.fill("#un-pass", PASSPHRASE)

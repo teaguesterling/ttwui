@@ -1,7 +1,7 @@
 """Task 24: the ten messages of the Errors screen, each forced by a stub behaviour (UI design, Errors; layout Errors.html)."""
 import time
 
-from tests.page.conftest import FAKE_KEY, PASSPHRASE, add_saved_devices, force, start_force, wait_force
+from tests.page.conftest import FAKE_KEY, PASSPHRASE, add_saved_devices, device_key, force, start_force, wait_force
 
 
 def _first_id(session):
@@ -195,7 +195,6 @@ def test_message_10_the_unlock_button_unlocks_then_the_request_is_answered(sessi
 def test_the_unlock_click_sends_the_key_to_this_device_only(session, more_stubs):
     (other,) = more_stubs(1)
     other.locked = True                                         # also locked: it must still see nothing
-    other.key = "test-key-garage-3333"
     before = _locked_round(session, other)
     unlocks = [r for r in session.stub.requests if "/account/unlock_with_auth_key" in r["path"] and r["method"] == "POST"]
     assert len(unlocks) == 1, session.stub.requests
@@ -225,3 +224,28 @@ def test_no_message_names_a_mode_or_shows_a_status_code(session):
         all.push(ttwui.ui.errors.render(box, id, { device: 'kitchen', model: 'm', unloaded: 'u', limit: 1200, next: 4800, on: { retry() {}, unlock() {}, reload() {}, continue() {}, limit() {}, erase() {} } }, v).textContent);
       return all.join('\\n'); }""")
     _no_number_or_mode(text)
+
+
+def test_the_unlock_of_device_a_carries_the_key_of_a_and_no_other(session, more_stubs):
+    """PR 14 review F-1 and CISO F7. Every device had the same fake key, so a test could not tell whose key went where."""
+    (other,) = more_stubs(1)
+    session.goto()
+    session.first_run()
+    add_saved_devices(session, {"garage": other})
+    a_id = [i for i in session.page.evaluate("ttwui.app.session.state.backends.list().then(l => l.map(d => d.id))") if i != "garage"][0]
+    assert device_key("garage") != FAKE_KEY
+    session.stub.locked = True
+    other.locked = True
+    if session.origin != "serve":
+        session.stub.cors_classes["account"] = True
+        other.cors_classes["account"] = True
+    shown = force(session, a_id, "Qwen/Qwen3.6-35B-A3B-Turbo")
+    assert shown and shown[0] == "10", shown
+    session.page.click("#force-box #err-unlock")
+    end = time.monotonic() + 30
+    while time.monotonic() < end and not session.stub.unlock_keys:
+        time.sleep(0.1)
+    time.sleep(0.5)
+    assert session.stub.unlock_keys == [FAKE_KEY], "device A got a key that is not its own"
+    assert other.unlock_keys == [] and other.requests == [] or not any("/account/" in r["path"] for r in other.requests)
+    assert session.stub.locked is False and other.locked is True
