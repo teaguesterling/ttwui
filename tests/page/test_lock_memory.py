@@ -474,3 +474,61 @@ def test_the_heap_after_a_lock_with_a_pending_settings_test_holds_no_copy_of_the
                 r.abort()
             except Exception:
                 pass
+
+
+# CISO F16 (platform review N1): a lock while the Unlock click of message 10 is pending must end that request. Before, the
+# request kept the tool context (every device key) until the device answered or the timeout ran out (15 s).
+SPY_RUN_TOOL = """() => {
+  const real = ttwui.tools.runner.runTool;
+  window.__rt = { calls: 0, signal: null };
+  ttwui.tools.runner.runTool = function (rec, raw, ctx) {
+    window.__rt.calls++; window.__rt.signal = (ctx && ctx.signal) || null;
+    return real.apply(this, arguments);
+  };
+}"""
+
+
+def _pending_unlock_click(session):
+    _device_locked_message_on_screen(session)
+    p = session.page
+    held = []
+    p.route("**/account/unlock_with_auth_key", lambda route: held.append(route))   # the unlock request is held: it never answers
+    p.evaluate(SPY_RUN_TOOL)
+    p.click("#err-unlock")
+    end = time.monotonic() + 20
+    while time.monotonic() < end and not held:
+        p.wait_for_timeout(100)
+    assert held, "the unlock request was not sent"
+    return held
+
+
+def _release(held):
+    for r in held:
+        try:
+            r.abort()
+        except Exception:
+            pass
+
+
+def test_a_lock_aborts_a_pending_unlock_click_in_both_browsers(session):
+    held = _pending_unlock_click(session)
+    p = session.page
+    assert p.evaluate("window.__rt.signal !== null && window.__rt.signal.aborted === false"), "the unlock call has no signal to abort"
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    assert p.evaluate("window.__rt.signal.aborted") is True, "the pending unlock request was not aborted by the lock"
+    _release(held)
+
+
+def test_the_heap_after_a_lock_with_a_pending_unlock_click_holds_no_copy_of_the_key(chromium_session):
+    session = chromium_session
+    held = _pending_unlock_click(session)
+    p = session.page
+    try:
+        assert FAKE_KEY in _heap_text(session), "the heap cannot see the key while the unlock request is pending: the check would prove nothing"
+        p.evaluate("() => ttwui.app.session.lockNow()")
+        p.wait_for_selector("#un-pass", timeout=20000)
+        p.wait_for_timeout(1000)
+        assert FAKE_KEY not in _heap_text(session), "the device key is in the heap while the unlock request is still held after a lock"
+    finally:
+        _release(held)

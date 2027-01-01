@@ -27,8 +27,11 @@
         finally {
           try { if (ns.tools.chat && ns.tools.chat.forget) ns.tools.chat.forget(); }
           finally {
-            if (s) Object.keys(s).forEach(function (k) { delete s[k]; });
-            ns.app.session = undefined;
+            try { if (ns.ui.errors && ns.ui.errors.dispose) ns.ui.errors.dispose(); }   // a pending Unlock click
+            finally {
+              if (s) Object.keys(s).forEach(function (k) { delete s[k]; });
+              ns.app.session = undefined;
+            }
           }
         }
       }
