@@ -264,6 +264,37 @@ def test_the_heap_after_a_lock_with_the_confirm_sheet_open_holds_no_key_and_no_t
     assert TYPED not in after, "a copy of the typed text is in the heap after a lock with the sheet open"
 
 
+def _away_and_back(p):
+    """Leave the chat for Settings and come back: the page draws a new chat view, and the first one is no longer the current one."""
+    p.evaluate("() => { location.hash = '#settings'; }")
+    p.wait_for_selector("#settings #set-theme", timeout=20000)
+    p.evaluate("() => { location.hash = '#chat'; }")
+    p.wait_for_selector("#chat-input", timeout=20000)
+
+
+def test_a_lock_after_leaving_the_chat_with_the_sheet_open_still_answers_it_with_a_no(session):
+    """Review of the F9 fix: the view that was left is not the one the lock reaches through chatView.dispose, unless dispose chains."""
+    _open_the_confirm_sheet(session)
+    p = session.page
+    _away_and_back(p)
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    p.wait_for_function("() => window.__conf.settled === true", timeout=10000)
+    assert p.evaluate("window.__conf.value") is False
+
+
+def test_the_heap_after_leaving_the_chat_with_the_sheet_open_and_a_lock_holds_no_key_and_no_typed_text(chromium_session):
+    session = chromium_session
+    _open_the_confirm_sheet(session)
+    p = session.page
+    _away_and_back(p)
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    time.sleep(1.0)
+    after = _heap_text(session)
+    assert FAKE_KEY not in after and TYPED not in after
+
+
 # F12: the tap that follows a lock must not arm a lock timer for the store that was locked.
 def test_a_tap_on_the_unlock_screen_after_a_lock_arms_no_timer_that_clears_a_half_typed_passphrase(session):
     session.page.clock.install()

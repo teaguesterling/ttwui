@@ -211,7 +211,11 @@
     g.chatView.refresh = function () { return updateSummary(); };   // the Devices menu calls this when it closes
     // A lock calls this (app.js). It stops a request in flight and drops what the view holds: the thread as shown, the typed
     // text, the answer as it streams, and the tool context of the request. The screen is removed by the Unlock view.
+    // The page draws a new chat view each time the person comes back to the chat. The dispose of the view that was left is
+    // chained, so a lock reaches every view still waiting, not only the last one.
+    var previousDispose = g.chatView.dispose;
     g.chatView.dispose = function () {
+      if (previousDispose) previousDispose();
       dead = true;
       sheet.dismiss();
       if (live) { var l = live; live = null; try { ns.tools.chat.stop(l.ctx || {}); } catch (e) { /* stopping is best effort */ } l.ac.abort(); }
