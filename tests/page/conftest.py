@@ -247,7 +247,7 @@ _FORCE_JS = """([id, model, params]) => {
     if (code) {
       let note = null;
       const limit = last && last.options ? last.options.max_tokens : undefined;
-      const on = E.handlers(session, id, ctx || {}, { retry: async () => { window.__force.retried = true; await attempt(); box.textContent = ''; const c2 = last ? E.codeOfRecord(last) : null; window.__force.answeredAfterRetry = !c2 && !!last; }, continue: () => {}, limit: () => {} }, () => note);
+      const on = E.handlers(session, ctx || {}, { retry: async () => { window.__force.retried = true; await attempt(); box.textContent = ''; const c2 = last ? E.codeOfRecord(last) : null; window.__force.answeredAfterRetry = !c2 && !!last; }, continue: () => {}, limit: () => {} }, () => note);
       note = await E.show(box, { code }, ctx || { backend: { id }, transport: session.transport }, { model, limit, next: E.continueTokens(limit), unloaded: sheet.unloaded(), on });
       window.__force.shown = note ? [note.getAttribute('data-error'), note.getAttribute('data-variant'), note.textContent] : null;
     }

@@ -116,7 +116,7 @@
       var note = null;
       var dctx = null;
       try { dctx = await session.ctxFor(rec.device); } catch (e) { /* the device is gone from the store: no unlock */ }
-      var on = dctx ? E.handlers(session, rec.device, dctx, {
+      var on = dctx ? E.handlers(session, dctx, {
         retry: function () { return rerun({}, rec.device); },
         continue: function () { return rerun({ max_tokens: ev.next }, rec.device); },
         limit: function () { return openOptions(); },

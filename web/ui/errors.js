@@ -210,10 +210,11 @@
   }
 
   // The one button that sends a key: "Unlock kitchen" (message 10). It runs the unlock record for the device in `ctx`. The click
-  // is the confirmation the control tool asks for. The key is read here, from the store, for this device only; it reaches
-  // the tool through keyOf and goes to the unlock route of ctx.backend and nowhere else.
-  async function unlockDevice(session, id, ctx) {
+  // is the confirmation the control tool asks for. The key is read here, from the store, for ctx.backend only (there is no
+  // second id to pass); it reaches the tool through keyOf and goes to the unlock route of ctx.backend and nowhere else.
+  async function unlockDevice(session, ctx) {
     var rec = ns.data.records.unlock;
+    var id = ctx.backend.id;
     var withKey = Object.assign({}, ctx, { confirm: async function () { return true; },
       keyOf: async function () { return (await session.state.backends.get(id)).key; } });
     return ns.tools.runner.runTool(rec, {}, withKey);
@@ -222,14 +223,14 @@
   // The handlers for the buttons of a message shown for the device `id`. hooks: {retry, continue(tokens), limit, reload(model)}
   // come from the view (it knows the thread). The unlock button sends the key, then asks again; when the unlock call itself
   // fails, the message for that failure replaces this one, so the click never ends in a blank view.
-  function handlers(session, id, ctx, hooks, note) {
+  function handlers(session, ctx, hooks, note) {
     hooks = hooks || {};
     var on = {};
     ['retry', 'limit', 'reload', 'erase'].forEach(function (k) { if (hooks[k]) on[k] = function () { return hooks[k](); }; });
     if (hooks.continue) on.continue = function () { return hooks.continue(); };
     if (hooks.retry) {
       on.unlock = async function () {
-        try { await unlockDevice(session, id, ctx); }
+        try { await unlockDevice(session, ctx); }
         catch (e) {
           var host = note() && note().parentNode;
           if (note() && note().parentNode) note().parentNode.removeChild(note());
