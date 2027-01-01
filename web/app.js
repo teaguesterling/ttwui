@@ -29,6 +29,7 @@
           finally {
             try { if (ns.ui.errors && ns.ui.errors.dispose) ns.ui.errors.dispose(); }   // a pending Unlock click
             finally {
+              dropListeners();
               if (s) Object.keys(s).forEach(function (k) { delete s[k]; });
               ns.app.session = undefined;
             }
@@ -36,6 +37,8 @@
         }
       }
     }
+    var listeners = [];   // the page-wide listeners that enter() adds; a lock removes them, so each unlock leaves one of each
+    function dropListeners() { listeners.splice(0).forEach(function (l) { l[0].removeEventListener(l[1], l[2]); }); }
     var locked = new WeakSet();   // the stores a lock has closed: a tap after it arms no timer for them
     function lockNow(st) { clearTimeout(ns.app.lockTimer); locked.add(st); try { forgetSession(); } finally { st.lock(); state = null; showUnlock(); } }   // also for a store that First run opened
     function lockLater(st) {
@@ -113,8 +116,9 @@
           .catch(function () { host.appendChild(ns.ui.shell.el('p', { class: 'bad', text: 'The devices could not be listed.' })); });
       }
       paint();
-      globalThis.addEventListener('hashchange', function () { if (state === st) paint(); });
-      root.addEventListener('pointerdown', function () { lockLater(st); });
+      function listen(target, type, fn) { target.addEventListener(type, fn); listeners.push([target, type, fn]); }
+      listen(globalThis, 'hashchange', function () { if (state === st) paint(); });
+      listen(root, 'pointerdown', function () { lockLater(st); });
     }
     function showUnlock() {
       ns.ui.unlock.render(root, {
