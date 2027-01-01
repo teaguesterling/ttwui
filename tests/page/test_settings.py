@@ -1,4 +1,5 @@
 """Task 22: Settings. Keys, themes, the passphrase change and the device list."""
+import re
 import time
 
 from tests.page.conftest import FAKE_KEY, PASSPHRASE, add_saved_devices, dump_storage, whole_page_text
@@ -333,7 +334,7 @@ def test_settings_says_no_static_mode_or_server_mode(session):
     session.first_run()
     _settings(session)
     text = session.page.inner_text("body").lower()
-    assert "static mode" not in text and "server mode" not in text
+    assert not re.search(r"(static|server) mode", text)
     assert "connection" not in text and "restore" not in text      # left out in version one
 
 
