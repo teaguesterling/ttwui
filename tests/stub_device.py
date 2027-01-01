@@ -39,7 +39,7 @@ def _is_model_route(path):
 
 
 def route_class(path):
-    """The CORS class of a route: model, system, account, or None (Task 9b, plan C6)."""
+    """The CORS class of a route: model, system, account, or None (Task 9b, plan unlock route)."""
     if _is_model_route(path):
         return "model"
     if path.startswith("/api/v1/sys/") or path.startswith("/api/services"):

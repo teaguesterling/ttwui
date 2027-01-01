@@ -134,9 +134,12 @@
       row.appendChild(box);
       no.addEventListener('click', function () { box.remove(); });
       yes.addEventListener('click', async function () {
-        await st.backends.remove(b.id);
-        await ctx.retighten();                      // tighten again from meta/origins: the removed origin is blocked at once
+        var failed = false;
+        try { await st.backends.remove(b.id); }
+        catch (e) { failed = true; }
+        finally { await ctx.retighten(); }          // always: tighten again from meta/origins, whatever the store write did
         await drawDevices();
+        if (failed) devBox.appendChild(el('p', { id: 'dev-remove-error', class: 'small bad', text: 'The device could not be removed completely. Check the list.' }));
       });
     }
 
@@ -161,10 +164,10 @@
         var k = key.value.trim() === '' ? (await st.backends.get(b.id)).key : ns.backends.address.checkKey(key.value);
         return { scheme: a.scheme, address: a.address, key: k };
       }
+      // A saved device keeps its address: its key goes only to the origin it was saved with (the store refuses too).
       async function reachable(d) {
-        var allowed = (await st.origins()) || [];
-        if (allowed.indexOf(d.scheme + '://' + d.address) < 0) {
-          say('This window may not call that address. Remove the device and add it again with the new address.', true);
+        if (d.scheme + '://' + d.address !== b.scheme + '://' + b.address) {
+          say('A saved device keeps its address. Remove the device and add it again to use another address.', true);
           return false;
         }
         return true;

@@ -1,4 +1,4 @@
-"""Route classes measured against the stub (plan Task 9b, C6 and C7).
+"""Route classes measured against the stub (plan Task 9b, unlock route and phone).
 
 For each browser, page origin and method, calls the four routes that version one
 adds (unlock, connect, interrupt, start/stream) and prints one JSON line each:

@@ -20,6 +20,15 @@ def _relock_and_unlock(session, passphrase):
     session.page.click("#un-go")
 
 
+def _result_text(p, selector, timeout=30.0):
+    end = time.monotonic() + timeout
+    text = ""
+    while time.monotonic() < end and not text:
+        text = p.inner_text(selector)
+        time.sleep(0.1)
+    return text
+
+
 def _wait(session, expr, want, timeout=15.0):
     end = time.monotonic() + timeout
     got = None
@@ -202,7 +211,7 @@ def test_add_a_device_runs_the_connection_test_and_saves_it(session, more_stubs)
     assert session.page.locator("#set-devices [data-device]").count() == 2
 
 
-def test_change_updates_the_key_and_the_address_and_tightens_from_meta_origins(session, more_stubs):
+def test_change_updates_the_key_and_keeps_the_policy(session, more_stubs):
     (b,) = more_stubs(1)
     session.stub.key = "test-key-kitchen-1111"
     session.goto()
@@ -219,19 +228,11 @@ def test_change_updates_the_key_and_the_address_and_tightens_from_meta_origins(s
     p.wait_for_selector("#dc-key", state="detached", timeout=20000)
     assert p.evaluate("ttwui.app.session.state.backends.get(%r).then(d => d.key)" % a_id) == "test-key-kitchen-2222"
     assert p.evaluate("ttwui.app.session.state.origins()") and set(p.evaluate("ttwui.app.session.state.origins()")) == {session.device_url, "http://" + b.addr}
-    # the first device moves to where the second one is: the origin nobody uses leaves the policy at once
-    b.key = "test-key-kitchen-2222"                     # the second stub must accept the key that the first device holds now
-    p.click('[data-device="%s"] .dev-change' % a_id)
-    p.fill("#dc-address", "http://" + b.addr)
-    p.click("#dc-save")
-    p.wait_for_selector("#dc-address", state="detached", timeout=20000)
-    assert p.evaluate("ttwui.app.session.state.origins()") == ["http://" + b.addr]
-    assert _origin_blocked(session, session.device_url), "the old origin is still allowed by the policy"
-    assert not _origin_blocked(session, "http://" + b.addr)
-    assert _connect_src(p) == _expected_connect_src(p, ["http://" + b.addr]), _connect_src(p)
+    assert set(p.evaluate("ttwui.app.session.state.origins()")) == {session.device_url, "http://" + b.addr}
+    assert _connect_src(p) == _expected_connect_src(p, [session.device_url, "http://" + b.addr]), _connect_src(p)
 
 
-def test_change_to_an_address_this_window_may_not_call_is_refused_before_any_request(session, more_stubs):
+def test_change_to_an_address_that_is_not_this_devices_is_refused_before_any_request(session, more_stubs):
     (c,) = more_stubs(1)
     session.goto()
     session.first_run()
@@ -240,16 +241,79 @@ def test_change_to_an_address_this_window_may_not_call_is_refused_before_any_req
     p.click(".dev-change")
     p.fill("#dc-address", "http://" + c.addr)
     p.click("#dc-test")
-    end = time.monotonic() + 20
-    text = ""
-    while time.monotonic() < end and not text:
-        text = p.inner_text("#dc-result")
-        time.sleep(0.1)
-    assert "may not call that address" in text, text
+    text = _result_text(p, "#dc-result")
+    assert "keeps its address" in text, text
     p.click("#dc-save")
     time.sleep(1)
     assert c.requests == [], "the unsaved device was called"
     assert p.evaluate("ttwui.app.session.state.origins()") == [session.device_url]
+
+
+def test_change_to_another_saved_devices_address_is_refused_and_its_key_goes_nowhere(session, more_stubs):
+    (b,) = more_stubs(1)
+    b.key = "test-key-garage-3333"
+    session.goto()
+    session.first_run()
+    add_saved_devices(session, {"garage": b})
+    _settings(session)
+    p = session.page
+    a_id = [i for i in p.evaluate("ttwui.app.session.state.backends.list().then(l => l.map(d => d.id))") if i != "garage"][0]
+    p.click('[data-device="%s"] .dev-change' % a_id)
+    p.fill("#dc-address", "http://" + b.addr)
+    p.click("#dc-test")
+    assert "keeps its address" in _result_text(p, "#dc-result")
+    p.click("#dc-save")
+    time.sleep(1)
+    assert b.requests == [], "a request reached the other device: %r" % b.requests
+    assert b.last_auth is None
+    assert p.evaluate("ttwui.app.session.state.backends.get(%r).then(d => d.address)" % a_id) == session.stub.addr
+
+
+def test_remove_tightens_the_policy_even_when_the_store_write_throws(session, more_stubs):
+    (b,) = more_stubs(1)
+    session.goto()
+    session.first_run()
+    add_saved_devices(session, {"garage": b})
+    _settings(session)
+    p = session.page
+    p.evaluate("""() => { const st = ttwui.app.session.state; const real = st.backends.remove;
+      st.backends.remove = async function () { await real.apply(this, arguments); throw new Error('write failed'); }; }""")
+    p.click('[data-device="garage"] .dev-remove')
+    p.click("#dev-remove-yes")
+    p.wait_for_selector("#dev-remove-error", timeout=20000)
+    assert p.evaluate("ttwui.app.session.state.origins()") == [session.device_url]
+    assert _connect_src(p) == _expected_connect_src(p, [session.device_url]), _connect_src(p)
+    assert _origin_blocked(session, "http://" + b.addr)
+
+
+def test_no_console_message_holds_a_key_or_a_passphrase_through_settings(session, more_stubs):
+    (b,) = more_stubs(1)
+    session.goto()
+    session.first_run()
+    add_saved_devices(session, {"garage": b})
+    _settings(session)
+    p = session.page
+    session.stub.key = "test-key-kitchen-2222"
+    a_id = [i for i in p.evaluate("ttwui.app.session.state.backends.list().then(l => l.map(d => d.id))") if i != "garage"][0]
+    p.click('[data-device="%s"] .dev-change' % a_id)
+    p.fill("#dc-key", "test-key-kitchen-2222")
+    p.click("#dc-save")
+    p.wait_for_selector("#dc-key", state="detached", timeout=20000)
+    p.click("#set-pass-open")
+    for old, new in (("not-the-old-one-1", NEW_PASS), (PASSPHRASE, NEW_PASS)):
+        p.fill("#cp-old", old); p.fill("#cp-new", new); p.fill("#cp-confirm", new)
+        p.click("#cp-go")
+        _result_text(p, "#cp-result")
+        p.evaluate("document.getElementById('cp-result').textContent = ''")
+    p.click('[data-device="garage"] .dev-remove')
+    p.click("#dev-remove-yes")
+    p.wait_for_selector('[data-device="garage"]', state="detached", timeout=20000)
+    p.evaluate("console.log('console-probe')")
+    time.sleep(0.3)
+    assert any("console-probe" in t for _, t in session.console), "positive control: the listener must see a console message"
+    text = "\n".join(t for _, t in session.console)
+    for secret in (FAKE_KEY, "kitchen-0000", "kitchen-2222", PASSPHRASE, NEW_PASS, "not-the-old-one-1"):
+        assert secret not in text, secret
 
 
 def test_lock_now_locks_the_store_and_the_unlock_screen_shows(session):

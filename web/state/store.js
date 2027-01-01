@@ -136,12 +136,13 @@
           if (cur.indexOf(o) < 0) await writeOrigins(cur.concat([o]));
           await back.put(b.id, b);
         },
-        // Change a saved device (a new key, or a new address). Same order as put: the new origin first, then the device.
-        // The old origin leaves meta/origins afterwards, unless another device still uses it.
+        // Change a saved device: a new key or name. A saved device keeps its address, because the device's key must go only to
+        // the origin it was saved with: a new address, or another saved device's address, is refused here, not only in the page.
         async change(b) {
           var old = await back.get(b.id);
+          if (!old) throw fail('unknown-device', 'No such saved device.');
+          if (originOf(b) !== originOf(old)) throw fail('origin-not-allowed', 'A saved device keeps its address. Remove it and add it again to use another address.');
           await state.backends.put(b);
-          if (old && originOf(old) !== originOf(b)) await dropOrigin(originOf(old));
         },
         async list() { return (await back.list()).map(function (x) { return x.data; }); },
       },

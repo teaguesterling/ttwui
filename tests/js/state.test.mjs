@@ -157,7 +157,7 @@ test('provider.init and store.pin each receive the identical ttwui.data.manifest
   for (const [k, m] of seen) assert.strictEqual(m, manifest, k + ' got a copy, not ttwui.data.manifest');
 });
 
-test('eraseAll empties every collection with no passphrase, the old passphrase opens nothing, a new create works (C3)', async () => {
+test('eraseAll empties every collection with no passphrase, the old passphrase opens nothing, a new create works (sealed state)', async () => {
   const store = new Map();
   globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), key: (i) => [...store.keys()][i], get length() { return store.size; } };
   try {
@@ -492,16 +492,16 @@ test('change passphrase on a locked state is refused', async () => {
   await assert.rejects(state.changePassphrase(PASS, 'mulberry-newer-1'), (e) => e.code === 'locked');
 });
 
-test('change a device address: the origin nobody uses any more leaves meta/origins, a shared one stays', async () => {
+test('change a device: another address is refused, whether unsaved or another device\'s, and nothing is written', async () => {
   const { state } = await fresh();
   await state.backends.put(dev('kitchen'));
   await state.backends.put(dev('garage', '192.0.2.8:8080'));
-  await state.backends.change(dev('kitchen', '192.0.2.9:8080'));         // kitchen moves
-  assert.deepEqual((await state.origins()).sort(), ['http://192.0.2.8:8080', 'http://192.0.2.9:8080']);
-  await state.backends.change(dev('garage', '192.0.2.9:8080'));          // garage moves to where kitchen is
-  assert.deepEqual(await state.origins(), ['http://192.0.2.9:8080']);
-  await state.backends.change(dev('kitchen', '192.0.2.8:8080'));         // kitchen leaves; garage still uses .9
-  assert.deepEqual((await state.origins()).sort(), ['http://192.0.2.8:8080', 'http://192.0.2.9:8080']);
+  for (const address of ['192.0.2.9:8080', '192.0.2.8:8080']) {      // not saved; another saved device's
+    await assert.rejects(state.backends.change(dev('kitchen', address)), (e) => e.code === 'origin-not-allowed' && !e.message.includes(KEY));
+  }
+  assert.deepEqual((await state.origins()).sort(), [ORIGIN, 'http://192.0.2.8:8080']);
+  assert.equal((await state.backends.get('kitchen')).address, '192.0.2.7:8080');
+  await assert.rejects(state.backends.change(dev('nobody')), (e) => e.code === 'unknown-device');
 });
 
 test('change a device key only: the origins do not change', async () => {
