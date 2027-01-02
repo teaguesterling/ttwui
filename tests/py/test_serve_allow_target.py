@@ -253,3 +253,62 @@ def test_the_request_check_itself_refuses_a_listed_host_and_port_with_another_sc
     st, _, body = _proxy(s, target)
     _refused_403(st, body, target)
     assert stub.requests == []
+
+
+# ---- CISO PR 16 Low 2: the relay connects with the host that matched the list, not the raw one -----------------
+import http.client
+
+
+@pytest.fixture
+def connects(monkeypatch):
+    """The hosts the relay passes to HTTPConnection, except the test's own client (127.0.0.1)."""
+    seen = []
+    real = http.client.HTTPConnection
+
+    class Recording(real):
+        def __init__(self, host, *a, **kw):
+            if host != "127.0.0.1":
+                seen.append(host)
+            super().__init__(host, *a, **kw)
+
+    monkeypatch.setattr(http.client, "HTTPConnection", Recording)
+    return seen
+
+
+def test_a_trailing_dot_target_connects_to_the_listed_form(start_serve, stub, connects):
+    port = stub.addr.split(":")[1]
+    s = start_serve(allow_targets=["http://localhost:" + port])
+    assert _proxy(s, "http://localhost.:" + port)[0] == 200
+    assert connects == ["localhost"]
+
+
+def test_an_upper_case_host_connects_to_the_listed_form(start_serve, stub, connects):
+    port = stub.addr.split(":")[1]
+    s = start_serve(allow_targets=["http://localhost:" + port])
+    assert _proxy(s, "http://LocalHost:" + port)[0] == 200
+    assert connects == ["localhost"]
+
+
+def test_an_upper_case_ipv6_zone_connects_to_the_listed_form(start_serve, connects):
+    s = start_serve(allow_targets=["http://[fe80::1%eth0]:9"])
+    st, _, body = _proxy(s, "http://[FE80::1%ETH0]:9")
+    assert st == 502 and json.loads(body) == {"error": "upstream_unreachable"}   # nothing listens there
+    assert connects == ["fe80::1%eth0"]
+
+
+# ---- CISO PR 16 Low 4: make_server itself refuses a non-loopback address with no list -------------------------
+@pytest.mark.parametrize("host", ["0.0.0.0", "192.0.2.7", "::", "kitchen"])
+def test_make_server_refuses_a_non_loopback_address_with_no_list(host):
+    with pytest.raises(ValueError, match="allow_targets"):
+        M.make_server("web", host, 0)
+    with pytest.raises(ValueError, match="allow_targets"):
+        M.make_server("web", host, 0, allow_targets=[])
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1"])
+def test_make_server_on_loopback_needs_no_list(host):
+    s = M.make_server("web", host, 0, log_stream=__import__("io").StringIO())
+    try:
+        assert s.allow_targets is None
+    finally:
+        s.server_close()

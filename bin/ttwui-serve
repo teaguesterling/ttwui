@@ -312,6 +312,9 @@ def make_handler():
             try:
                 if _host_name(self.headers.get("Host")) not in self.server.allowed_hosts:
                     return self._json(403, {"error": "bad_host"})   # before pages, proxy and password
+                if not self.path.startswith("/"):
+                    # an absolute-form line (`GET http://h/proxy/...`) would give the route test and the proxy two paths
+                    return self._json(400, {"error": "bad_request_target"})
                 password = self.server.password
                 if password:
                     auth = self.headers.get("Authorization")
@@ -387,9 +390,10 @@ def make_handler():
                 scheme, host, port = parse_target(self.headers.get("X-Ttwui-Target"))
             except BadTarget as e:
                 return self._json(400, {"error": "bad_target", "reason": str(e)})
-            # the operator list (--allow-target): the whole normalised target must be in it, before any other work
-            if self.server.allow_targets is not None and \
-                    normalize_target(scheme, host, port) not in self.server.allow_targets:
+            # the operator list (--allow-target): the whole normalised target must be in it, before any other work.
+            # The relay then connects with that normalised host, never the raw one that was matched.
+            scheme, host, port = normalize_target(scheme, host, port)
+            if self.server.allow_targets is not None and (scheme, host, port) not in self.server.allow_targets:
                 return self._json(403, {"error": "target_not_allowed"})
             if not self.server.allowlist.allows(self.command, upstream_path):
                 return self._json(403, {"error": "path_not_allowed"})
@@ -485,6 +489,9 @@ class Server(ThreadingHTTPServer):
 
 
 def make_server(web_dir, host="127.0.0.1", port=0, **options):
+    if not is_loopback(host) and not options.get("allow_targets"):
+        # every caller gets the rule, not only the command line: a server that is not loopback needs an operator list
+        raise ValueError("a listen address that is not loopback needs allow_targets")
     handler = make_handler()
     context = options.get("ssl_context")
     handler.timeout = options.get("client_timeout", CLIENT_TIMEOUT)   # a stalled client frees its thread

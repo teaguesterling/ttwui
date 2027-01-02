@@ -121,11 +121,23 @@ class Session:
             text = self.page.inner_text("#fr-result")
             if pred(text):
                 return text
-            time.sleep(0.05)
+            self.page.wait_for_timeout(50)
         raise AssertionError("no matching #fr-result; last text: %r" % self.page.inner_text("#fr-result"))
 
     def violations_seen(self):
         return self.page.evaluate("window.__violations")
+
+    def poll(self, expr, pred, timeout=15.0):
+        """Poll a page expression (a function or an expression string) until pred(value) holds, with a deadline. Returns the last
+        value, true or not: the caller's assertion then fails with its own message. Waits with wait_for_timeout, which lets page
+        events and route callbacks run (time.sleep does not)."""
+        import time
+        end = time.monotonic() + timeout
+        value = self.page.evaluate(expr)
+        while not pred(value) and time.monotonic() < end:
+            self.page.wait_for_timeout(50)
+            value = self.page.evaluate(expr)
+        return value
 
     def close(self):
         self.ctx.close()
@@ -268,7 +280,7 @@ def wait_force(session, timeout=30.0):
         st = session.page.evaluate("window.__force")
         if st and st["done"]:
             return tuple(st["shown"]) if st["shown"] else None
-        time.sleep(0.1)
+        session.page.wait_for_timeout(100)
     raise AssertionError("the forced exchange did not finish: %r" % session.page.evaluate("window.__force"))
 
 

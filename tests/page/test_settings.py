@@ -52,11 +52,23 @@ def _expected_connect_src(page, origins):
     return {"'self'"} | ({base} if base else set()) | set(origins)
 
 
-def _origin_blocked(session, origin):
+def _origin_blocked(session, origin, expect=False):
+    """True when a fetch to `origin` makes a connect-src violation. `expect=True` polls until one arrives (a slow report
+    under load is not a miss) up to a 15 s deadline. `expect=False` waits a bounded 1 s: "no report" has no event to wait for."""
     before = len(session.violations_seen())
     session.page.evaluate("fetch(%r, {mode: 'no-cors'}).catch(() => 0)" % (origin + "/v1/models"))
-    session.page.wait_for_timeout(1000)
-    return bool([v for v in session.violations_seen()[before:] if v["d"].startswith("connect-src")])
+
+    def seen():
+        return [v for v in session.violations_seen()[before:] if v["d"].startswith("connect-src")]
+    if not expect:
+        session.page.wait_for_timeout(1000)
+        return bool(seen())
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        if seen():
+            return True
+        session.page.wait_for_timeout(50)
+    return False
 
 
 def test_theme_mode_and_lock_time_survive_a_reload(session):
@@ -184,7 +196,7 @@ def test_remove_asks_for_a_confirm_removes_the_device_only_and_tightens_the_poli
     ids = p.evaluate("ttwui.app.session.state.backends.list().then(l => l.map(d => d.id))")
     assert "garage" not in ids and len(ids) == 1
     assert p.evaluate("ttwui.app.session.state.origins()") == [session.device_url]
-    assert _origin_blocked(session, "http://" + b.addr), "the removed origin is still allowed by the policy"
+    assert _origin_blocked(session, "http://" + b.addr, expect=True), "the removed origin is still allowed by the policy"
     assert not _origin_blocked(session, session.device_url), "the remaining device was blocked too"
     assert _connect_src(p) == _expected_connect_src(p, [session.device_url]), _connect_src(p)
 
@@ -285,7 +297,7 @@ def test_remove_tightens_the_policy_even_when_the_store_write_throws(session, mo
     p.wait_for_selector("#dev-remove-error", timeout=20000)
     assert p.evaluate("ttwui.app.session.state.origins()") == [session.device_url]
     assert _connect_src(p) == _expected_connect_src(p, [session.device_url]), _connect_src(p)
-    assert _origin_blocked(session, "http://" + b.addr)
+    assert _origin_blocked(session, "http://" + b.addr, expect=True)
 
 
 def test_no_console_message_holds_a_key_or_a_passphrase_through_settings(session, more_stubs):

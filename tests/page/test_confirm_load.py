@@ -1,5 +1,4 @@
 """Task 24: Confirm a load (UI design, Confirm a load; layout ConfirmLoad.html)."""
-import time
 
 from tests.page.conftest import start_force, wait_force
 from tests.stub_device import GEMMA
@@ -22,7 +21,7 @@ def _wait_sheet(page, timeout=20.0):
 
 
 def _no_sheet_for(session, seconds=1.5):
-    time.sleep(seconds)
+    session.page.wait_for_timeout(int(seconds * 1000))   # a bounded wait: "no sheet" has no event to wait for
     return session.page.locator("#confirm-load").count() == 0
 
 
@@ -112,7 +111,7 @@ def test_sheet_text_from_a_device_is_text_not_markup(session):
     session.page.evaluate("""() => { const host = document.createElement('div'); host.id = 'mk'; document.getElementById('area').appendChild(host);
       const bad = '<img src=x onerror="window.__xss=1">';
       ttwui.ui.confirmLoad.make(host, {}).confirm(bad, { model: bad, device: bad, unload: bad }); }""")
-    time.sleep(0.3)
+    session.page.wait_for_timeout(300)   # a settle: a bad image would fire its handler within this
     assert session.page.locator("#mk img").count() == 0
     assert session.page.evaluate("window.__xss") is None
     assert "<img" in session.page.inner_text("#confirm-load")

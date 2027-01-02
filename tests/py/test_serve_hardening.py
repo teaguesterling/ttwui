@@ -135,3 +135,23 @@ def test_ipv6_loopback_host_listens_on_ipv6():
     finally:
         server.shutdown()
         server.server_close()
+
+
+# ---- CISO PR 16 Low 3: an absolute-form request line is refused (400), so the route test and the proxy see one path ----
+def test_an_absolute_form_request_line_is_refused_before_the_proxy(start_serve, stub):
+    import json
+    from tests.stub_device import KEY
+    s = start_serve()
+    target = "http://127.0.0.1:%d/proxy/kitchen/v1/models" % s.port
+    h = {"X-Ttwui-Target": "http://" + stub.addr, "X-Ttwui-Device-Auth": "Bearer " + KEY}
+    st, _, body = s.request("GET", target, h)
+    assert st == 400 and json.loads(body) == {"error": "bad_request_target"}
+    assert stub.requests == []
+    # the same request in origin form reaches the device: the refusal is about the form, not the route
+    assert s.request("GET", "/proxy/kitchen/v1/models", h)[0] == 200
+
+
+def test_an_absolute_form_request_line_is_refused_for_a_page_too(start_serve):
+    s = start_serve()
+    st, _, body = s.request("GET", "http://127.0.0.1:%d/index.html" % s.port)
+    assert st == 400

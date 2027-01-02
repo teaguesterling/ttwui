@@ -35,3 +35,14 @@ def test_readme_says_how_to_open_the_page_and_how_to_run_the_tests():
 
 def test_readme_states_what_was_not_measured():
     assert "Not measured: a real device" in _text()
+
+
+def test_readme_says_a_redirect_is_followed_for_a_keyed_request_only():
+    # CISO PR 16 Low 1: the server follows a redirect only when the request carries a device key, and only to the same
+    # scheme, host and port. An unkeyed 3xx and its Location go to the browser as they are (test_serve_redirect.py).
+    t = _text()
+    assert "never leaves the list" not in t
+    i = t.index("A redirect")
+    rule = t[i:i + 500]
+    assert "keyed request" in rule and "same scheme, host and port" in rule
+    assert "without a key" in rule and "Location" in rule and "browser" in rule

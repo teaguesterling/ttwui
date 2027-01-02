@@ -1,7 +1,6 @@
 """The policy of the page (plan Task 21, Security rules). Each test says which rule it holds."""
 import re
 import json
-import time
 
 import pytest
 
@@ -31,7 +30,13 @@ def test_the_base_policy_has_every_directive_and_no_unsafe(session):
     assert "default-src" not in base
 
 
-def test_a_font_frame_worker_and_media_load_each_raise_a_violation(session):
+def test_a_font_frame_worker_and_media_load_each_raise_a_violation(session, request):
+    if session.name == "firefox" and session.origin == "file":
+        # MEASURED 2027-01-01: Firefox on a file: page loads a page-created frame of the page's own URL (the full page) although the
+        # meta CSP says frame-src 'none'. Over http and serve the frame stays blocked. Media, font and img still raise violations
+        # here (they are asserted before the frame). The old time.sleep hid the gap: Playwright did not update p.frames during it.
+        # Strict: the test turns red if Firefox starts to block the frame, so the gap stays visible in every run.
+        request.applymarker(pytest.mark.xfail(strict=True, reason="Firefox on file: does not enforce meta CSP frame-src for a page-created frame"))
     session.goto()
     p = session.page
     p.evaluate("""() => {
@@ -42,7 +47,8 @@ def test_a_font_frame_worker_and_media_load_each_raise_a_violation(session):
       try { new FontFace('x', 'url(' + other + 'x.woff)').load().catch(() => {}); } catch (e) {}
       const i = document.createElement('img'); i.src = other + 'i.png'; document.body.appendChild(i);
     }""")
-    time.sleep(1)
+    wanted = ["media-src", "font-src", "img-src"] + (["frame-src"] if session.name != "firefox" else []) + (["worker-src"] if session.origin != "file" else [])
+    session.poll("window.__violations", lambda vs: all(any(v["d"].startswith(w) for v in vs) for w in wanted))   # reports arrive late under load
     seen = {v["d"] for v in session.violations_seen()}
     # Measured limits, recorded in web/state/PINNED.md: Firefox raises no securitypolicyviolation event on the page for a
     # blocked frame (its console reports it); a file: page cannot start a worker at all (both browsers), so no policy is asked.
@@ -50,7 +56,7 @@ def test_a_font_frame_worker_and_media_load_each_raise_a_violation(session):
         if want == "frame-src" and session.name == "firefox":
             # no event and no console line (measured): the proof is that a frame pointed at the page itself never loads
             p.evaluate("(u) => { const f = document.createElement('iframe'); f.src = u; document.body.appendChild(f); }", session.url)
-            time.sleep(1)
+            p.wait_for_timeout(1000)   # a bounded wait: the frame must not load
             assert [f.url for f in p.frames[1:] if f.url.startswith(session.url.split("#")[0])] == [], [f.url for f in p.frames]
         elif want == "worker-src" and session.origin == "file":
             continue
@@ -223,7 +229,7 @@ def test_after_unlock_connect_src_is_self_the_serve_base_and_the_saved_origins_a
     assert tight == expected, (tight, expected)
     before = len(session.violations_seen())
     session.page.evaluate("fetch(%r, {mode: 'no-cors'}).catch(() => 0)" % (session.device_url + "/v1/models"))
-    time.sleep(1)
+    session.page.wait_for_timeout(1000)   # a bounded wait: "no report" has no event to wait for
     assert [v for v in session.violations_seen()[before:] if v["d"].startswith("connect-src")] == []
 
 
@@ -252,7 +258,7 @@ def test_a_failing_origins_read_after_the_store_opens_tightens_to_nothing_locks_
     assert sources and sources[-1] == "connect-src 'self'", _policies(session.page)
     before = len(session.violations_seen())
     session.page.evaluate("fetch(%r, {mode: 'no-cors'}).catch(() => 0)" % (session.device_url + "/v1/models"))
-    time.sleep(1)
+    session.poll("window.__violations", lambda vs: len(vs) > before)   # the report arrives late under load
     assert [v for v in session.violations_seen()[before:] if v["d"].startswith("connect-src")], "the policy was not tightened"
 
 

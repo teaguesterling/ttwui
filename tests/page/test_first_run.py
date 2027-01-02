@@ -255,8 +255,7 @@ def test_ds_unlock_and_ds_pair_hold_no_record_before_they_are_deleted_and_only_t
     session.page.fill("#un-pass", PASSPHRASE)
     session.page.click("#un-go")
     session.page.wait_for_selector("#thread", timeout=30000)
-    import time
-    time.sleep(1)
+    session.poll("async () => (await indexedDB.databases()).map(d => d.name)", lambda n: n == ["ttwui"])   # the best-effort delete has run
     counts = session.page.evaluate("window.__dsCounts")
     assert counts, "the library databases were never deleted: the spy saw nothing"
     assert all(n == 0 for n in counts.values()), counts          # no record, measured before the delete
@@ -274,9 +273,7 @@ def test_erase_removes_the_ds_databases_too(session):
     session.page.click("#un-erase")
     session.page.click("#un-erase-yes")
     session.page.wait_for_selector("#fr-address", timeout=30000)
-    import time
-    time.sleep(1)
-    names = session.page.evaluate("async () => (await indexedDB.databases()).map(d => d.name)")
+    names = session.poll("async () => (await indexedDB.databases()).map(d => d.name)", lambda n: not [x for x in n if x.startswith("ds-")])
     assert not [n for n in names if n.startswith("ds-")], names
 
 
