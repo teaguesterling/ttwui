@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from tests.page.conftest import PASSPHRASE, Session
+from tests.page.conftest import PASSPHRASE, Session, add_saved_devices, force
 
 WIDTHS = {"phone": {"width": 390, "height": 844}, "desktop": {"width": 1280, "height": 800}}
 
@@ -165,3 +165,60 @@ def test_every_screen_meets_the_hit_area_focus_and_name_rules(sized):
                     "Settings (change a device)", "Settings (remove a device)"]
     assert problems == {}, "%s at %s:\n%s" % (s.name, s.page.viewport_size, "\n".join("  %s: %r" % kv for kv in problems.items()))
 
+
+# ---- every message of the Errors screen, not only 10 and 4 (the other eight): name, focus ring and hit area ----------------
+def _errors_message(session, n, more_stubs):
+    """Shows message `n` with the stub behaviour that the Errors tests use. Returns the selector to measure."""
+    p = session.page
+    first = lambda: p.evaluate("ttwui.app.session.state.backends.list().then(l => l[0].id)")
+    session.goto()
+    session.first_run()
+    box = '#force-box [data-error="%d"]' % n
+    if n == 1:
+        (b,) = more_stubs(1)
+        add_saved_devices(session, {"garage": b})
+        b.stop()                                        # a closed port
+        assert force(session, "garage", "Qwen/Qwen3.6-35B-A3B-Turbo")[0] == "1"
+    elif n == 2:
+        if session.origin == "serve":
+            pytest.skip("through ttwui-serve no route is blocked: message 2 cannot show")
+        session.stub.locked = True                      # the unlock route has no CORS here: the unlock click ends in message 2
+        assert force(session, first(), "Qwen/Qwen3.6-35B-A3B-Turbo")[0] == "10"
+        p.click("#force-box #err-unlock")
+    elif n == 3:
+        assert force(session, first(), "busy/model")[0] == "3"
+    elif n == 5:
+        session.stub.key = "test-key-kitchen-1111"      # the saved key is no longer accepted
+        assert force(session, first(), "Qwen/Qwen3.6-35B-A3B-Turbo")[0] == "5"
+    elif n == 6:
+        p.reload()
+        p.wait_for_selector("#un-pass")
+        p.fill("#un-pass", "not-the-passphrase-1")
+        p.click("#un-go")
+        p.wait_for_selector("#un-error p", timeout=30000)
+        return ""                                       # the whole Unlock screen: the message has no button of its own
+    elif n == 7:
+        assert force(session, first(), "drop/model")[0] == "7"
+    elif n == 8:
+        assert force(session, first(), "noload/model")[0] == "8"
+    elif n == 9:
+        p.evaluate("""async () => {
+          for (const info of await indexedDB.databases()) {
+            const db = await new Promise((ok, no) => { const r = indexedDB.open(info.name); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+            for (const name of db.objectStoreNames) await new Promise((ok, no) => { const tx = db.transaction(name, 'readwrite'); tx.objectStore(name).clear(); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+            db.close();
+          }
+          localStorage.clear();
+        }""")
+        assert force(session, "no-such-device", "Qwen/Qwen3.6-35B-A3B-Turbo")[0] == "9"
+    p.wait_for_selector(box, timeout=30000)
+    return box
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 5, 6, 7, 8, 9])
+def test_every_errors_message_meets_the_hit_area_focus_and_name_rules(sized, more_stubs, n):
+    s = sized
+    scope = _errors_message(s, n, more_stubs)
+    _settle(s.page)
+    got = _check(s, "Errors (message %d)" % n, scope)
+    assert got == {}, "%s at %s:\n%r" % (s.name, s.page.viewport_size, got)
