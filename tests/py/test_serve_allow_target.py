@@ -253,3 +253,44 @@ def test_the_request_check_itself_refuses_a_listed_host_and_port_with_another_sc
     st, _, body = _proxy(s, target)
     _refused_403(st, body, target)
     assert stub.requests == []
+
+
+# ---- CISO PR 16 Low 2: the relay connects with the host that matched the list, not the raw one -----------------
+import http.client
+
+
+@pytest.fixture
+def connects(monkeypatch):
+    """The hosts the relay passes to HTTPConnection, except the test's own client (127.0.0.1)."""
+    seen = []
+    real = http.client.HTTPConnection
+
+    class Recording(real):
+        def __init__(self, host, *a, **kw):
+            if host != "127.0.0.1":
+                seen.append(host)
+            super().__init__(host, *a, **kw)
+
+    monkeypatch.setattr(http.client, "HTTPConnection", Recording)
+    return seen
+
+
+def test_a_trailing_dot_target_connects_to_the_listed_form(start_serve, stub, connects):
+    port = stub.addr.split(":")[1]
+    s = start_serve(allow_targets=["http://localhost:" + port])
+    assert _proxy(s, "http://localhost.:" + port)[0] == 200
+    assert connects == ["localhost"]
+
+
+def test_an_upper_case_host_connects_to_the_listed_form(start_serve, stub, connects):
+    port = stub.addr.split(":")[1]
+    s = start_serve(allow_targets=["http://localhost:" + port])
+    assert _proxy(s, "http://LocalHost:" + port)[0] == 200
+    assert connects == ["localhost"]
+
+
+def test_an_upper_case_ipv6_zone_connects_to_the_listed_form(start_serve, connects):
+    s = start_serve(allow_targets=["http://[fe80::1%eth0]:9"])
+    st, _, body = _proxy(s, "http://[FE80::1%ETH0]:9")
+    assert st == 502 and json.loads(body) == {"error": "upstream_unreachable"}   # nothing listens there
+    assert connects == ["fe80::1%eth0"]
