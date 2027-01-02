@@ -24,7 +24,7 @@ def _wait_count(p, selector, n, timeout=30.0):
     while time.monotonic() < end:
         if _count(p, selector) >= n:
             return
-        time.sleep(0.1)
+        p.wait_for_timeout(100)
     raise AssertionError("%s: wanted %d, have %d. Thread: %r" % (selector, n, _count(p, selector), p.inner_text("#thread")))
 
 
@@ -37,7 +37,7 @@ def _answers(p, n):
     _wait_count(p, '.rec[data-kind="answer"]', n)
     end = time.monotonic() + 30
     while time.monotonic() < end and _count(p, "#chat-stop"):
-        time.sleep(0.05)
+        p.wait_for_timeout(50)
 
 
 def _pick(session, model, loaded=False):
@@ -54,7 +54,7 @@ def _summary_has(p, text, timeout=15.0):
     while time.monotonic() < end:
         if text in p.inner_text("#summary"):
             return True
-        time.sleep(0.05)
+        p.wait_for_timeout(50)
     raise AssertionError("#summary never held %r: %r" % (text, p.inner_text("#summary")))
 
 
@@ -82,7 +82,7 @@ def test_a_thread_streams_in_pieces_and_keeps_both_records(session):
     _wait_count(p, "#partial-answer", 1)
     end = time.monotonic() + 20
     while time.monotonic() < end and p.inner_text("#partial-answer") != "hi":
-        time.sleep(0.05)
+        p.wait_for_timeout(50)
     assert p.inner_text("#partial-answer") == "hi", "the first piece shows before the answer ends"
     assert _count(p, '.rec[data-kind="answer"]') == 0
     assert _count(p, "#chat-stop") == 1 and _count(p, "#chat-send") == 0
@@ -136,7 +136,7 @@ def test_stop_ends_a_long_answer_within_two_seconds_and_the_stub_saw_an_interrup
     assert time.monotonic() - t0 < 2.0
     end = time.monotonic() + 5
     while time.monotonic() < end and "stall/model" not in session.stub.interrupted:
-        time.sleep(0.05)
+        p.wait_for_timeout(50)
     session.stub.release_slow()
     assert "stall/model" in session.stub.interrupted
     assert _count(p, ".foot.stopped") == 1
@@ -151,7 +151,7 @@ def test_no_second_request_while_one_runs_the_composer_offers_stop(session):
     _wait_count(p, "#partial-answer", 1)
     p.fill("#chat-input", "second")
     p.press("#chat-input", "Enter")
-    time.sleep(0.5)
+    p.wait_for_timeout(500)
     assert _posted(session) <= 2 and len([r for r in _chat_bodies(session.stub) if r["method"] == "POST"]) == _posted(session)
     session.stub.release_slow()
     _answers(p, 1)
@@ -214,8 +214,8 @@ def test_run_again_goes_to_the_device_of_the_answer_not_to_the_best_available_on
     p.click('.rec[data-kind="answer"] .rerun')
     end = time.monotonic() + 30
     while time.monotonic() < end and not _chats(other) and len(session.stub.requests) == before:
-        time.sleep(0.1)
-    time.sleep(1.0)
+        p.wait_for_timeout(100)
+    p.wait_for_timeout(1000)
     assert len(session.stub.requests) > before, "Run again did not ask the device of the answer"
     assert _chats(other) == [], "Run again sent the prompt to a device the answer does not name"
 
@@ -229,7 +229,8 @@ def test_copy_puts_the_answer_text_on_the_clipboard_and_sends_no_request(session
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: (t) => { window.__copied = t; return Promise.resolve(); } } }); }""")
     before = len(session.stub.requests)
     p.click('.rec[data-kind="answer"] .copy')
-    time.sleep(0.5)
+    session.poll("window.__copied", lambda v: v is not None)   # the copy ran: a state wait; then a bounded wait for "no request"
+    p.wait_for_timeout(500)
     assert p.evaluate("window.__copied") == "hi there"
     assert len(session.stub.requests) == before
 
@@ -249,7 +250,7 @@ def test_an_exchange_with_record_off_is_not_in_storage_after_a_reload_and_shows_
     assert "not recorded" in p.inner_text('.rec[data-kind="answer"] .rec-foot')
     assert p.evaluate("ttwui.app.session.state.threads.list().then(l => l.length)") == 0
     _unlock_again(session)
-    time.sleep(0.5)
+    p.wait_for_timeout(500)
     assert _count(p, ".rec") == 0 and "No messages yet." in p.inner_text("#thread")
     assert "private-marker-text" not in dump_storage(p)
 
@@ -343,7 +344,7 @@ def test_model_output_is_shown_as_text_never_as_markup_and_is_clean(session):
     _pick(session, "markup/model")
     _send(session, "x")
     _answers(p, 1)
-    time.sleep(0.3)
+    p.wait_for_timeout(300)
     assert _count(p, "#thread img") == 0 and _count(p, "#thread b") == 0
     assert p.evaluate("window.__xss") is None
     text = p.inner_text('.rec[data-kind="answer"] .rec-text')
@@ -363,11 +364,11 @@ def test_open_switches_to_another_thread_and_shows_its_records(session):
     _wait_count(p, "[data-thread]", 2)
     end = time.monotonic() + 20
     while time.monotonic() < end and not p.locator('[data-thread]:has-text("alpha topic")').count():
-        time.sleep(0.1)
+        p.wait_for_timeout(100)
     p.click('[data-thread]:has-text("alpha topic")')
     end = time.monotonic() + 20
     while time.monotonic() < end and "alpha topic" not in p.inner_text("#thread"):
-        time.sleep(0.1)
+        p.wait_for_timeout(100)
     assert "alpha topic" in p.inner_text("#thread") and "beta topic" not in p.inner_text("#thread")
     assert p.inner_text("#thread-title") == "alpha topic"
 
@@ -383,7 +384,7 @@ def test_rename_and_delete_change_the_store_only_and_delete_asks_first(session):
     p.click("#thread-rename-save")
     end = time.monotonic() + 20
     while time.monotonic() < end and p.inner_text("#thread-title") != "A better name":
-        time.sleep(0.1)
+        p.wait_for_timeout(100)
     assert p.inner_text("#thread-title") == "A better name"
     assert p.evaluate("ttwui.app.session.state.threads.list().then(l => l.map(t => t.name))") == ["A better name"]
     p.click("#thread-remove")
@@ -394,7 +395,7 @@ def test_rename_and_delete_change_the_store_only_and_delete_asks_first(session):
     p.click("#thread-remove-yes")
     end = time.monotonic() + 20
     while time.monotonic() < end and p.evaluate("ttwui.app.session.state.threads.list().then(l => l.length)") != 0:
-        time.sleep(0.1)
+        p.wait_for_timeout(100)
     assert p.evaluate("ttwui.app.session.state.threads.list().then(l => l.length)") == 0
     assert "No messages yet." in p.inner_text("#thread")
     assert len(session.stub.requests) == before, "rename and delete sent a request: %r" % session.stub.requests[before:]

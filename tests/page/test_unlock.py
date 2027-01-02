@@ -135,6 +135,5 @@ def test_a_lock_that_lands_before_the_lock_time_read_returns_raises_no_unhandled
     }""")
     _unlock(session)
     session.page.wait_for_selector("#thread", timeout=30000)
-    import time
-    time.sleep(1)
+    session.page.wait_for_timeout(1000)   # a bounded wait: "no unhandled rejection" has no event to wait for
     assert session.page.evaluate("window.__unhandled") == []
