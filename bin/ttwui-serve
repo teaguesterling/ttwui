@@ -312,6 +312,9 @@ def make_handler():
             try:
                 if _host_name(self.headers.get("Host")) not in self.server.allowed_hosts:
                     return self._json(403, {"error": "bad_host"})   # before pages, proxy and password
+                if not self.path.startswith("/"):
+                    # an absolute-form line (`GET http://h/proxy/...`) would give the route test and the proxy two paths
+                    return self._json(400, {"error": "bad_request_target"})
                 password = self.server.password
                 if password:
                     auth = self.headers.get("Authorization")
