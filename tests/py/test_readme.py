@@ -9,11 +9,22 @@ def _text():
     return re.sub(r"\s+", " ", README.read_text(encoding="utf-8").replace("`", ""))
 
 
-def test_readme_says_ttwui_serve_is_for_the_loopback_address_only_and_that_this_is_a_stop_gap():
+def test_readme_states_the_allow_target_rule_and_no_stop_gap_is_left():
     t = _text()
-    assert "ttwui-serve is for the loopback address only" in t
-    i = t.index("ttwui-serve is for the loopback address only")
-    assert "stop-gap" in t[i:i + 200], "the sentence must say it is a stop-gap, not a guard"
+    assert "stop-gap" not in t and "is for the loopback address only" not in t
+    assert "--allow-target" in t
+    i = t.index("--allow-target")
+    rule = t[i:i + 900]
+    # a non-loopback listen needs one; a target outside the list gets 403; the list applies on loopback too
+    assert "that is not loopback" in t and "at least one" in t
+    assert "403" in rule and "loopback" in rule and "whole" in rule.lower()
+
+
+def test_readme_gives_one_allow_target_example_with_kitchen_and_a_documentation_address():
+    t = _text()
+    lines = [l for l in README.read_text(encoding="utf-8").splitlines() if "--allow-target" in l and "ttwui-serve " in l]
+    assert len(lines) == 1, lines
+    assert "kitchen" in lines[0] and "192.0.2.7" in lines[0]
 
 
 def test_readme_says_how_to_open_the_page_and_how_to_run_the_tests():

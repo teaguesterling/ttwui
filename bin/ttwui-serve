@@ -121,6 +121,27 @@ def parse_target(value):
     return scheme, host, port
 
 
+def normalize_target(scheme, host, port):
+    """The form two targets are compared in: the whole of (scheme, host, port), never a prefix.
+    The host is lower case without one trailing dot; an IPv6 address is in its canonical form (zone kept)."""
+    host = host.lower()
+    if host.endswith(".") and not host.startswith("["):
+        host = host[:-1]
+    ip, percent, zone = host.partition("%")
+    try:
+        host = str(ipaddress.IPv6Address(ip)) + percent + zone
+    except ValueError:
+        pass
+    return scheme, host, port
+
+
+def parse_allow_targets(values):
+    """A frozenset of normalised targets; BadTarget if one entry is not scheme://host[:port]. None for no list."""
+    if not values:
+        return None
+    return frozenset(normalize_target(*parse_target(v)) for v in values)
+
+
 def is_loopback(host):
     if host == "localhost":
         return True
@@ -366,6 +387,10 @@ def make_handler():
                 scheme, host, port = parse_target(self.headers.get("X-Ttwui-Target"))
             except BadTarget as e:
                 return self._json(400, {"error": "bad_target", "reason": str(e)})
+            # the operator list (--allow-target): the whole normalised target must be in it, before any other work
+            if self.server.allow_targets is not None and \
+                    normalize_target(scheme, host, port) not in self.server.allow_targets:
+                return self._json(403, {"error": "target_not_allowed"})
             if not self.server.allowlist.allows(self.command, upstream_path):
                 return self._json(403, {"error": "path_not_allowed"})
             raw_length = self.headers.get("Content-Length")
@@ -472,6 +497,7 @@ def make_server(web_dir, host="127.0.0.1", port=0, **options):
     if context:  # the handshake runs in the handler thread, not in the accept loop
         server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
     server.password = options.get("password")
+    server.allow_targets = parse_allow_targets(options.get("allow_targets"))   # None: no operator list
     # `allowlist` is for tests of the other rules (an object with .allows); the command line cannot set it
     server.allowlist = options.get("allowlist") or load_allowlist(
         options.get("records_dir") or os.path.join(web_dir, "tools", "records"))
@@ -490,6 +516,9 @@ def parse_args(argv):
     p.add_argument("--cert", help="TLS certificate file")
     p.add_argument("--key-file", help="TLS private key file")
     p.add_argument("--password-file", help="file whose first line is the page password")
+    p.add_argument("--allow-target", action="append", default=[], metavar="URL",
+                   help="a device the relay may reach, scheme://host[:port] (repeatable); "
+                        "a non-loopback listen needs at least one; with a list, any other target gets 403")
     p.add_argument("--allow-host", action="append", default=[], metavar="NAME",
                    help="another Host name to answer to (repeatable); others get 403")
     return p.parse_args(argv)
@@ -498,13 +527,18 @@ def parse_args(argv):
 def server_from_args(argv):
     """(server, None), or (None, exit code) after a message on stderr. Binds only when the flags pass."""
     args = parse_args(argv)
-    missing = []
+    try:
+        parse_allow_targets(args.allow_target)
+    except BadTarget as e:
+        print("ttwui-serve: --allow-target is not scheme://host[:port]: %s" % e, file=sys.stderr)
+        return None, 2
     if not is_loopback(args.host):
         missing = [f for f, v in (("--cert", args.cert), ("--key-file", args.key_file),
-                                  ("--password-file", args.password_file)) if not v]
+                                  ("--password-file", args.password_file), ("--allow-target", args.allow_target))
+                   if not v]
         if missing:
             print("ttwui-serve: a listen address that is not loopback needs %s; missing: %s"
-                  % ("--cert, --key-file and --password-file", ", ".join(missing)), file=sys.stderr)
+                  % ("--cert, --key-file, --password-file and --allow-target", ", ".join(missing)), file=sys.stderr)
             return None, 2
     if bool(args.cert) != bool(args.key_file):
         print("ttwui-serve: --cert and --key-file go together; missing: %s"
@@ -530,7 +564,7 @@ def server_from_args(argv):
             print("ttwui-serve: cannot load --cert and --key-file", file=sys.stderr)
             return None, 2
     return make_server(args.web, args.host, args.port, password=password, ssl_context=context,
-                       allow_hosts=args.allow_host), None
+                       allow_hosts=args.allow_host, allow_targets=args.allow_target), None
 
 
 def main(argv):
