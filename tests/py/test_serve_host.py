@@ -75,7 +75,7 @@ def test_the_listen_host_is_allowed():
 
 
 def test_allow_host_names_are_allowed_and_nothing_else():
-    s = _plain_server("0.0.0.0", allow_hosts=["Kitchen.Example"])
+    s = _plain_server("0.0.0.0", allow_hosts=["Kitchen.Example"], allow_targets=["http://kitchen"])   # make_server needs a list off loopback
     try:
         assert _get(s, "kitchen.example") == 200
         assert _get(s, "KITCHEN.example:8443") == 200

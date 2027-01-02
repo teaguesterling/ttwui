@@ -294,3 +294,21 @@ def test_an_upper_case_ipv6_zone_connects_to_the_listed_form(start_serve, connec
     st, _, body = _proxy(s, "http://[FE80::1%ETH0]:9")
     assert st == 502 and json.loads(body) == {"error": "upstream_unreachable"}   # nothing listens there
     assert connects == ["fe80::1%eth0"]
+
+
+# ---- CISO PR 16 Low 4: make_server itself refuses a non-loopback address with no list -------------------------
+@pytest.mark.parametrize("host", ["0.0.0.0", "192.0.2.7", "::", "kitchen"])
+def test_make_server_refuses_a_non_loopback_address_with_no_list(host):
+    with pytest.raises(ValueError, match="allow_targets"):
+        M.make_server("web", host, 0)
+    with pytest.raises(ValueError, match="allow_targets"):
+        M.make_server("web", host, 0, allow_targets=[])
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1"])
+def test_make_server_on_loopback_needs_no_list(host):
+    s = M.make_server("web", host, 0, log_stream=__import__("io").StringIO())
+    try:
+        assert s.allow_targets is None
+    finally:
+        s.server_close()
