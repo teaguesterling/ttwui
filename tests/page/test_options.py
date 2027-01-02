@@ -39,7 +39,7 @@ def _done(session):
         r = session.page.evaluate("window.__result")
         if r:
             return r
-        time.sleep(0.05)
+        session.page.wait_for_timeout(50)
     raise AssertionError("the sheet gave no result")
 
 

@@ -212,12 +212,22 @@
   // The one button that sends a key: "Unlock kitchen" (message 10). It runs the unlock record for the device in `ctx`. The click
   // is the confirmation the control tool asks for. The key is read here, from the store, for ctx.backend only (there is no
   // second id to pass); it reaches the tool through keyOf and goes to the unlock route of ctx.backend and nowhere else.
+  // A lock aborts every unlock request that is still waiting (dispose): the request holds the tool context, and the context holds every key.
+  var pendingUnlocks = new Set();
   async function unlockDevice(session, ctx) {
     var rec = ns.data.records.unlock;
     var id = ctx.backend.id;
-    var withKey = Object.assign({}, ctx, { confirm: async function () { return true; },
+    var ac = new AbortController();
+    pendingUnlocks.add(ac);
+    var withKey = Object.assign({}, ctx, { confirm: async function () { return true; }, signal: ac.signal,
       keyOf: async function () { return (await session.state.backends.get(id)).key; } });
-    return ns.tools.runner.runTool(rec, {}, withKey);
+    try { return await ns.tools.runner.runTool(rec, {}, withKey); }
+    finally { pendingUnlocks.delete(ac); }
+  }
+  function dispose() {
+    var list = Array.from(pendingUnlocks);
+    pendingUnlocks.clear();
+    list.forEach(function (ac) { ac.abort(); });
   }
 
   // The handlers for the buttons of a message shown for the device `id`. hooks: {retry, continue(tokens), limit, reload(model)}
@@ -256,5 +266,5 @@
     return render(root, c.id, data, c.variant);
   }
 
-  g.errors = { classify: classify, render: render, text: text, continueTokens: continueTokens, codeOfRecord: codeOfRecord, plain: plain, gather: gather, show: show, unlockDevice: unlockDevice, handlers: handlers, MESSAGES: MESSAGES };
+  g.errors = { classify: classify, render: render, text: text, continueTokens: continueTokens, codeOfRecord: codeOfRecord, plain: plain, gather: gather, show: show, unlockDevice: unlockDevice, dispose: dispose, handlers: handlers, MESSAGES: MESSAGES };
 })();

@@ -474,3 +474,130 @@ def test_the_heap_after_a_lock_with_a_pending_settings_test_holds_no_copy_of_the
                 r.abort()
             except Exception:
                 pass
+
+
+# CISO F16 (platform review N1): a lock while the Unlock click of message 10 is pending must end that request. Before, the
+# request kept the tool context (every device key) until the device answered or the timeout ran out (15 s).
+SPY_RUN_TOOL = """() => {
+  const real = ttwui.tools.runner.runTool;
+  window.__rt = { calls: 0, signal: null };
+  ttwui.tools.runner.runTool = function (rec, raw, ctx) {
+    window.__rt.calls++; window.__rt.signal = (ctx && ctx.signal) || null;
+    return real.apply(this, arguments);
+  };
+}"""
+
+
+def _pending_unlock_click(session):
+    _device_locked_message_on_screen(session)
+    p = session.page
+    held = []
+    p.route("**/account/unlock_with_auth_key", lambda route: held.append(route))   # the unlock request is held: it never answers
+    p.evaluate(SPY_RUN_TOOL)
+    p.click("#err-unlock")
+    end = time.monotonic() + 20
+    while time.monotonic() < end and not held:
+        p.wait_for_timeout(100)
+    assert held, "the unlock request was not sent"
+    return held
+
+
+def _release(held):
+    for r in held:
+        try:
+            r.abort()
+        except Exception:
+            pass
+
+
+def test_a_lock_aborts_a_pending_unlock_click_in_both_browsers(session):
+    held = _pending_unlock_click(session)
+    p = session.page
+    assert p.evaluate("window.__rt.signal !== null && window.__rt.signal.aborted === false"), "the unlock call has no signal to abort"
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    assert p.evaluate("window.__rt.signal.aborted") is True, "the pending unlock request was not aborted by the lock"
+    _release(held)
+
+
+def test_the_heap_after_a_lock_with_a_pending_unlock_click_holds_no_copy_of_the_key(chromium_session):
+    session = chromium_session
+    held = _pending_unlock_click(session)
+    p = session.page
+    try:
+        assert FAKE_KEY in _heap_text(session), "the heap cannot see the key while the unlock request is pending: the check would prove nothing"
+        p.evaluate("() => ttwui.app.session.lockNow()")
+        p.wait_for_selector("#un-pass", timeout=20000)
+        p.wait_for_timeout(1000)
+        assert FAKE_KEY not in _heap_text(session), "the device key is in the heap while the unlock request is still held after a lock"
+    finally:
+        _release(held)
+
+
+# Platform review G1: one disposer that throws must not stop the others. Each loop has its own try/catch for this; a test that
+# replaces the whole dispose (see the F14 test above) never reaches it. Here the throw comes from inside one disposer: the
+# `value` setter of one input is made to throw, and the disposer of a later view or form must still clear its own input.
+
+
+def test_a_chat_view_disposer_that_throws_does_not_stop_the_disposers_of_the_other_views(session):
+    session.goto()
+    session.first_run()
+    p = session.page
+    p.evaluate("""async () => {
+      window.__store = ttwui.app.session.state;
+      const real = document.getElementById('chat-input');                       // the first view in the list
+      window.__hosts = [];
+      for (let i = 0; i < 2; i++) {
+        const host = document.createElement('div');
+        await ttwui.ui.chatView.render(host, { session: ttwui.app.session });
+        host.querySelector('#chat-input').value = 'typed-in-view-' + i;
+        window.__hosts.push(host);
+      }
+      Object.defineProperty(real, 'value', { configurable: true, get() { return 'typed'; }, set() { throw new Error('boom'); } });
+    }""")
+    p.evaluate("""() => { try { ttwui.app.session.lockNow(); } catch (e) { window.__threw = String(e); } }""")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    assert p.evaluate("window.__threw") is not None, "the first disposer did not throw: the test is not testing the isolation"
+    left = p.evaluate("window.__hosts.map(h => h.querySelector('#chat-input').value)")
+    assert left == ["", ""], "a disposer that threw stopped the others: the views still hold %r" % left
+    assert p.evaluate("window.__store.backends.list().then(() => 'open', (e) => e.code)") == "locked"
+
+
+def test_a_settings_form_disposer_that_throws_does_not_stop_the_disposers_of_the_other_forms(session):
+    session.goto()
+    session.first_run()
+    p = session.page
+    p.evaluate("() => { location.hash = '#settings'; }")
+    p.wait_for_selector("#settings .dev-change", timeout=20000)
+    p.click("#settings .dev-change")
+    p.wait_for_selector("#dc-key", timeout=20000)
+    p.evaluate("(el) => { window.__first = el; }", p.query_selector("#dc-key"))   # the first form, kept
+    p.click("#settings .dev-change")                                          # a new form; the first one's disposer stays in the list
+    p.wait_for_selector("#dc-key", timeout=20000)
+    p.fill("#dc-key", NEW_KEY)
+    p.evaluate("""() => {
+      window.__second = document.getElementById('dc-key');
+      const el = window.__first;
+      Object.defineProperty(el, 'value', { configurable: true, get() { return 'typed'; }, set() { throw new Error('boom'); } });
+    }""")
+    assert p.evaluate("window.__first !== window.__second"), "no second form: the test is not testing the isolation"
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    assert p.evaluate("window.__second.value") == "", "a disposer that threw stopped the next one: the typed key is still in the form"
+
+
+# Platform review G2: the every-area heap test shows message 10 but never clicks Unlock, so a holder on that path was invisible.
+def test_the_heap_after_a_click_on_unlock_has_finished_and_a_lock_holds_no_copy_of_the_key(chromium_session):
+    session = chromium_session
+    if session.origin != "serve":
+        session.stub.cors_classes["account"] = True            # the browser may call the unlock route (ttwui-serve relays it)
+    _device_locked_message_on_screen(session)
+    p = session.page
+    p.click("#err-unlock")                                     # the key goes to the unlock route; the stub unlocks; the page asks again
+    _wait_count(p, '.rec[data-kind="answer"]', 1)              # the asked-again answer is in
+    p.wait_for_selector("#chat-stop", state="detached", timeout=30000)
+    assert session.stub.locked is False, "the unlock call did not reach the stub: the test does not cover the Unlock path"
+    p.evaluate("() => ttwui.app.session.lockNow()")
+    p.wait_for_selector("#un-pass", timeout=20000)
+    p.wait_for_timeout(1000)
+    assert FAKE_KEY not in _heap_text(session), "a copy of the device key is in the heap after an Unlock click and a lock"

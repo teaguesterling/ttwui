@@ -26,7 +26,7 @@ def _result_text(p, selector, timeout=30.0):
     text = ""
     while time.monotonic() < end and not text:
         text = p.inner_text(selector)
-        time.sleep(0.1)
+        p.wait_for_timeout(100)
     return text
 
 
@@ -37,7 +37,7 @@ def _wait(session, expr, want, timeout=15.0):
         got = session.page.evaluate(expr)
         if got == want:
             return
-        time.sleep(0.05)
+        session.page.wait_for_timeout(50)
     raise AssertionError("%s gave %r, wanted %r" % (expr, got, want))
 
 
@@ -55,7 +55,7 @@ def _expected_connect_src(page, origins):
 def _origin_blocked(session, origin):
     before = len(session.violations_seen())
     session.page.evaluate("fetch(%r, {mode: 'no-cors'}).catch(() => 0)" % (origin + "/v1/models"))
-    time.sleep(1)
+    session.page.wait_for_timeout(1000)
     return bool([v for v in session.violations_seen()[before:] if v["d"].startswith("connect-src")])
 
 
@@ -114,7 +114,7 @@ def test_change_passphrase_re_seals_and_the_old_one_no_longer_unlocks(session):
         session_text = p.inner_text("#cp-result")
         if session_text:
             break
-        time.sleep(0.1)
+        p.wait_for_timeout(100)
     assert "is changed" in session_text, session_text
     assert [p.input_value(i) for i in ("#cp-old", "#cp-new", "#cp-confirm")] == ["", "", ""]
     for text in (PASSPHRASE, NEW_PASS):
@@ -145,7 +145,7 @@ def test_a_refused_new_passphrase_changes_nothing_and_the_message_does_not_conta
         text = ""
         while time.monotonic() < end and not text:
             text = p.inner_text("#cp-result")
-            time.sleep(0.1)
+            p.wait_for_timeout(100)
         assert want in text, (typed, text)
         assert typed not in whole_page_text(p) and typed not in text
         assert [p.input_value(i) for i in ("#cp-old", "#cp-new", "#cp-confirm")] == ["", "", ""]
@@ -158,7 +158,7 @@ def test_a_refused_new_passphrase_changes_nothing_and_the_message_does_not_conta
     text = ""
     while time.monotonic() < end and not text:
         text = p.inner_text("#cp-result")
-        time.sleep(0.1)
+        p.wait_for_timeout(100)
     assert "current passphrase is wrong" in text and "not-the-old-one-1" not in whole_page_text(p)
     _relock_and_unlock(session, PASSPHRASE)                 # nothing changed: the old one still opens
     p.wait_for_selector("#thread", timeout=30000)
@@ -246,7 +246,7 @@ def test_change_to_an_address_that_is_not_this_devices_is_refused_before_any_req
     text = _result_text(p, "#dc-result")
     assert "keeps its address" in text, text
     p.click("#dc-save")
-    time.sleep(1)
+    p.wait_for_timeout(1000)
     assert c.requests == [], "the unsaved device was called"
     assert p.evaluate("ttwui.app.session.state.origins()") == [session.device_url]
 
@@ -265,7 +265,7 @@ def test_change_to_another_saved_devices_address_is_refused_and_its_key_goes_now
     p.click("#dc-test")
     assert "keeps its address" in _result_text(p, "#dc-result")
     p.click("#dc-save")
-    time.sleep(1)
+    p.wait_for_timeout(1000)
     assert b.requests == [], "a request reached the other device: %r" % b.requests
     assert b.last_auth is None
     assert p.evaluate("ttwui.app.session.state.backends.get(%r).then(d => d.address)" % a_id) == session.stub.addr
@@ -311,7 +311,7 @@ def test_no_console_message_holds_a_key_or_a_passphrase_through_settings(session
     p.click("#dev-remove-yes")
     p.wait_for_selector('[data-device="garage"]', state="detached", timeout=20000)
     p.evaluate("console.log('console-probe')")
-    time.sleep(0.3)
+    p.wait_for_timeout(300)
     assert any("console-probe" in t for _, t in session.console), "positive control: the listener must see a console message"
     text = "\n".join(t for _, t in session.console)
     for secret in (FAKE_KEY, "kitchen-0000", "kitchen-2222", PASSPHRASE, NEW_PASS, "not-the-old-one-1"):
