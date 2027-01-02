@@ -7,6 +7,8 @@
 The measures are Playwright's own calls (bounding boxes, computed style). Nothing is downloaded.
 """
 
+import time
+
 import pytest
 
 from tests.page.conftest import PASSPHRASE, Session
@@ -73,6 +75,16 @@ def _wait(p, selector, timeout=30000):
     p.wait_for_selector(selector, timeout=timeout)
 
 
+def _settle(p, timeout=10):
+    """Layout has settled when no CSS animation or transition runs, twice in a row: a state wait, not a fixed 500 ms."""
+    deadline = time.monotonic() + timeout
+    quiet = 0
+    while quiet < 2:
+        assert time.monotonic() < deadline, "animations still running after %s s" % timeout
+        quiet = quiet + 1 if p.evaluate("() => document.getAnimations().length") == 0 else 0
+        p.wait_for_timeout(50)
+
+
 @pytest.fixture(params=list(WIDTHS), ids=list(WIDTHS))
 def sized(request, combo, browsers, stub):
     name, origin, url = combo
@@ -105,7 +117,7 @@ def test_every_screen_meets_the_hit_area_focus_and_name_rules(sized):
     p.fill("#un-pass", PASSPHRASE)
     p.click("#un-go")
     _wait(p, "#thread")
-    p.wait_for_timeout(500)
+    _settle(p)
     check("Chat thread")
     p.click("#chat-options")
     _wait(p, "#opt-model")
@@ -135,7 +147,7 @@ def test_every_screen_meets_the_hit_area_focus_and_name_rules(sized):
     check("Errors (cut answer)", '.rec [data-error="4"]')
     p.evaluate("() => { location.hash = '#settings'; }")
     _wait(p, "#set-lock-now")
-    p.wait_for_timeout(500)
+    _settle(p)
     check("Settings", "#area")
     # the forms that open from Settings: the passphrase change, a device's Change and its Remove
     p.click("#set-pass-open")
@@ -152,3 +164,4 @@ def test_every_screen_meets_the_hit_area_focus_and_name_rules(sized):
                     "Errors (locked device)", "Errors (cut answer)", "Settings", "Settings (passphrase change)",
                     "Settings (change a device)", "Settings (remove a device)"]
     assert problems == {}, "%s at %s:\n%s" % (s.name, s.page.viewport_size, "\n".join("  %s: %r" % kv for kv in problems.items()))
+
